@@ -102,6 +102,33 @@ class TestAIProvidersAndController(unittest.TestCase):
         self.assertEqual(msgs[0]["content"][0]["type"], "image")
         self.assertEqual(msgs[2]["content"], "Dlaczego?")
 
+    def test_text_only_requests_omit_image_across_all_providers(self) -> None:
+        req = VisionRequest(
+            image_png_bytes=b"",
+            initial_prompt="Odpowiedz krótko.",
+            model="test-model",
+            api_key="key",
+            extracted_text="Jakie jest największe miasto w Polsce?",
+            turns=[
+                ConversationTurn("assistant", "Warszawa."),
+                ConversationTurn("user", "A drugie?"),
+            ],
+        )
+        self.assertFalse(req.has_image)
+
+        oai_msgs = OpenAICompatibleProvider.build_messages(req)
+        self.assertIsInstance(oai_msgs[0]["content"], str)
+        self.assertIn("Jakie jest największe miasto w Polsce?", oai_msgs[0]["content"])
+
+        ant_msgs = AnthropicProvider.build_messages(req)
+        self.assertIsInstance(ant_msgs[0]["content"], str)
+        self.assertIn("Jakie jest największe miasto w Polsce?", ant_msgs[0]["content"])
+
+        gem_contents = GeminiProvider._build_contents(req)
+        self.assertEqual(len(gem_contents), 3)
+        self.assertEqual(len(gem_contents[0].parts), 1)
+        self.assertIn("Jakie jest największe miasto w Polsce?", gem_contents[0].parts[0].text)
+
     def test_gemini_missing_key_raises_non_retryable_config_error(self) -> None:
         prov = GeminiProvider()
         req = VisionRequest(

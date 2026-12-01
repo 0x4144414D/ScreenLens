@@ -18,6 +18,12 @@ PROVIDERS: Tuple[Tuple[str, str], ...] = (
     ("anthropic", "Anthropic Claude"),
 )
 
+VISION_ROUTING_MODES: Tuple[Tuple[str, str], ...] = (
+    ("hybrid", "Hybrydowy (lokalny OCR dla tekstu, Vision dla obrazów)"),
+    ("text_only", "Tylko tekst (lokalny RapidOCR — min. tokenów)"),
+    ("always_vision", "Zawsze obraz (pełny Vision AI)"),
+)
+
 PROMPT_PRESETS: Dict[str, Tuple[str, str]] = {
     "concise": (
         "Zwięzła odpowiedź",
@@ -122,6 +128,9 @@ class AppConfig:
     request_timeout_seconds: float = 30.0
     max_retries: int = 2
     streaming_enabled: bool = True
+    vision_routing_mode: str = "hybrid"
+    ocr_min_confidence: float = 0.65
+    ocr_non_text_area_threshold: float = 0.035
 
     # Tryby promptów
     prompt_preset: str = "concise"
@@ -164,6 +173,9 @@ class AppConfig:
         valid_providers = {p[0] for p in PROVIDERS}
         if self.provider not in valid_providers:
             self.provider = "gemini"
+        valid_routing = {m[0] for m in VISION_ROUTING_MODES}
+        if self.vision_routing_mode not in valid_routing:
+            self.vision_routing_mode = "hybrid"
         if self.prompt_preset not in PROMPT_PRESETS:
             self.prompt_preset = "concise"
 
@@ -177,6 +189,10 @@ class AppConfig:
         self.max_image_dim = max(480, min(4096, int(self.max_image_dim)))
         self.request_timeout_seconds = max(5.0, min(120.0, float(self.request_timeout_seconds)))
         self.max_retries = max(0, min(5, int(self.max_retries)))
+        self.ocr_min_confidence = max(0.30, min(0.95, float(self.ocr_min_confidence)))
+        self.ocr_non_text_area_threshold = max(
+            0.01, min(0.30, float(self.ocr_non_text_area_threshold))
+        )
 
         self.window_width = max(280, int(self.window_width))
         self.window_height = max(220, int(self.window_height))
@@ -220,6 +236,12 @@ class AppConfig:
     def preset_label(self) -> str:
         preset = PROMPT_PRESETS.get(self.prompt_preset)
         return preset[0] if preset else "Zwięzła odpowiedź"
+
+    def vision_routing_label(self) -> str:
+        for key, label in VISION_ROUTING_MODES:
+            if key == self.vision_routing_mode:
+                return label
+        return self.vision_routing_mode
 
 
 class ConfigManager:

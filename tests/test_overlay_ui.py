@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 import threading
+import time
 from typing import Iterator, Optional
 import unittest
 from unittest.mock import patch
@@ -177,12 +178,16 @@ class TestScreenOverlayUI(unittest.TestCase):
             overlay.toggle_auto_detect()
             self.assertFalse(overlay.config.auto_detect)
 
-            # Zwalniamy odpowiedź z wątku tła
+            # Zwalniamy odpowiedź z wątku tła i czekamy na sygnał zakończenia (deterministycznie)
+            finished = []
+            ctrl.request_succeeded.connect(lambda _rid, _entry: finished.append(True))
             delayed.release_event.set()
-            for _ in range(40):
+            deadline = time.monotonic() + 5.0
+            while not finished and time.monotonic() < deadline:
                 QApplication.processEvents()
-                threading.Event().wait(0.01)
+                time.sleep(0.02)
 
+            self.assertTrue(finished, "Wątek AI nie zakończył analizy w oczekiwanym czasie.")
             self.assertEqual(overlay._border_state, "paused")
             self.assertIn("wstrzymane", overlay.status_label.text())
             overlay.request_quit()
@@ -207,10 +212,16 @@ class TestScreenOverlayUI(unittest.TestCase):
             )
             dlg.edit_gemini_model.setText("gemini-custom-test")
             dlg.spin_font.setValue(16)
+            idx_text = dlg.combo_routing.findData("text_only")
+            self.assertGreaterEqual(idx_text, 0)
+            dlg.combo_routing.setCurrentIndex(idx_text)
+            dlg.spin_ocr_conf.setValue(0.75)
             dlg._on_save()
             updated = dlg.result_config()
             self.assertEqual(updated.gemini_model, "gemini-custom-test")
             self.assertEqual(updated.font_size_px, 16)
+            self.assertEqual(updated.vision_routing_mode, "text_only")
+            self.assertAlmostEqual(updated.ocr_min_confidence, 0.75)
 
             cap_h_before = overlay.capture_area.height()
             updated.answer_panel_height = overlay.config.answer_panel_height + 40

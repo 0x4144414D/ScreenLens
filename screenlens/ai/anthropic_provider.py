@@ -31,24 +31,29 @@ class AnthropicProvider(AIProvider):
 
     @staticmethod
     def build_messages(request: VisionRequest) -> List[Dict[str, Any]]:
-        b64_img = base64.b64encode(request.image_png_bytes).decode("ascii")
+        if request.has_image:
+            b64_img = base64.b64encode(request.image_png_bytes).decode("ascii")
+            first_content: Any = [
+                {
+                    "type": "image",
+                    "source": {
+                        "type": "base64",
+                        "media_type": "image/png",
+                        "data": b64_img,
+                    },
+                },
+                {
+                    "type": "text",
+                    "text": request.initial_prompt,
+                },
+            ]
+        else:
+            first_content = request.build_text_only_prompt()
+
         messages: List[Dict[str, Any]] = [
             {
                 "role": "user",
-                "content": [
-                    {
-                        "type": "image",
-                        "source": {
-                            "type": "base64",
-                            "media_type": "image/png",
-                            "data": b64_img,
-                        },
-                    },
-                    {
-                        "type": "text",
-                        "text": request.initial_prompt,
-                    },
-                ],
+                "content": first_content,
             }
         ]
         for turn in request.turns:

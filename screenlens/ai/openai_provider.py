@@ -80,17 +80,22 @@ class OpenAICompatibleProvider(AIProvider):
 
     @staticmethod
     def build_messages(request: VisionRequest) -> List[Dict[str, Any]]:
-        b64_img = base64.b64encode(request.image_png_bytes).decode("ascii")
+        if request.has_image:
+            b64_img = base64.b64encode(request.image_png_bytes).decode("ascii")
+            first_content: Any = [
+                {"type": "text", "text": request.initial_prompt},
+                {
+                    "type": "image_url",
+                    "image_url": {"url": f"data:image/png;base64,{b64_img}"},
+                },
+            ]
+        else:
+            first_content = request.build_text_only_prompt()
+
         messages: List[Dict[str, Any]] = [
             {
                 "role": "user",
-                "content": [
-                    {"type": "text", "text": request.initial_prompt},
-                    {
-                        "type": "image_url",
-                        "image_url": {"url": f"data:image/png;base64,{b64_img}"},
-                    },
-                ],
+                "content": first_content,
             }
         ]
         for turn in request.turns:

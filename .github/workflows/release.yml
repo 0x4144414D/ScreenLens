@@ -52,13 +52,15 @@ jobs:
       - name: Install dependencies and PyInstaller
         run: |
           python -m pip install --upgrade pip
-          pip install ".[hotkeys,bundle]"
+          pip install ".[hotkeys,ocr,bundle]"
 
       - name: Build bundle with PyInstaller
         run: |
           pyinstaller --noconfirm --clean --windowed \
             --name ScreenLens \
             --collect-submodules screenlens \
+            --collect-all rapidocr \
+            --collect-all onnxruntime \
             script.py
 
       - name: Archive Windows bundle & build Inno Setup installer

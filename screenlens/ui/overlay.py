@@ -30,6 +30,7 @@ from PyQt6.QtWidgets import (
 
 from screenlens.ai.base import HistoryEntry
 from screenlens.ai.controller import AIController
+from screenlens.ai.local_ocr import is_rapidocr_available
 from screenlens.capture.base import CaptureBackend
 from screenlens.capture.detector import ChangeDetector, DetectorSettings, PollDecision
 from screenlens.capture.wayland_portal import PORTAL_PENDING_WARNING
@@ -118,6 +119,7 @@ class ScreenOverlay(QWidget):
         # Powiązanie sygnałów AI
         self._ai.set_max_history(self._cfg.max_history)
         self._ai.request_started.connect(self._on_ai_started)
+        self._ai.analysis_mode_resolved.connect(self._on_ai_mode_resolved)
         self._ai.stream_updated.connect(self._on_ai_stream_updated)
         self._ai.request_succeeded.connect(self._on_ai_succeeded)
         self._ai.request_failed.connect(self._on_ai_failed)
@@ -894,7 +896,8 @@ class ScreenOverlay(QWidget):
         self.btn_followup.setEnabled(count > 0)
 
     def _display_history_entry(self, entry: HistoryEntry) -> None:
-        self.meta_label.setText(f"[{entry.model} · {entry.preset_label}]")
+        mode_tag = "OCR" if entry.input_mode == "ocr-text" else "Vision"
+        self.meta_label.setText(f"[{entry.model} · {entry.preset_label} · {mode_tag}]")
         self.set_answer_markdown(entry.render_markdown())
 
     def set_answer_markdown(self, markdown_text: str, scroll_to_bottom: bool = False) -> None:
@@ -972,12 +975,14 @@ class ScreenOverlay(QWidget):
     def build_diagnostics_summary(self) -> str:
         cap_warn = self._capture.status_warning() or "brak ostrzeżeń"
         log_path = get_log_file_path()
+        ocr_status = "RapidOCR dostępny" if is_rapidocr_available() else "brak RapidOCR (tylko Vision)"
         lines = [
             f"Platforma: {self._platform_info.summary()}",
             f"Backend przechwytywania: {self._capture.name} ({cap_warn})",
             f"Flagi natywne okna: {self._native_flags_summary}",
             f"Skróty klawiszowe: {self._hotkeys.backend_name}",
             f"Aktywny model AI: {self._cfg.active_provider_label()} / {self._cfg.active_model()}",
+            f"Routing / OCR: {self._cfg.vision_routing_label()} ({ocr_status})",
             f"Plik logów: {log_path if log_path else 'tylko bufor w pamięci'}",
         ]
         return "\n".join(lines)
@@ -1065,6 +1070,16 @@ class ScreenOverlay(QWidget):
         self._set_status(label, "analyzing")
         self.meta_label.setText(
             f"[{self._cfg.active_model()} · {self._cfg.preset_label()}]"
+        )
+
+    def _on_ai_mode_resolved(self, req_id: int, input_mode: str) -> None:
+        if req_id != self._ai.current_request_id:
+            return
+        mode_tag = "OCR" if input_mode == "ocr-text" else "Vision"
+        if not self.status_label.text().startswith("● Doprecyzowuję"):
+            self._set_status(f"● Analizuję ({mode_tag})...", "analyzing")
+        self.meta_label.setText(
+            f"[{self._cfg.active_model()} · {self._cfg.preset_label()} · {mode_tag}]"
         )
 
     def _on_ai_stream_updated(self, req_id: int, partial_markdown: str) -> None:

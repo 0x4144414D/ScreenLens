@@ -22,6 +22,7 @@ from screenlens.ai.base import (
     VisionRequest,
 )
 from screenlens.ai.gemini_provider import GeminiProvider
+from screenlens.ai.local_ocr import ContentRouteDecision, LocalOcrEngine
 from screenlens.ai.openai_provider import OpenAICompatibleProvider
 from screenlens.capture.base import encode_image_to_png_bytes
 from screenlens.config import AppConfig
@@ -33,6 +34,7 @@ class AIController(QObject):
     """Koordynuje asynchroniczne wywołania AI i zarządza historią odpowiedzi."""
 
     request_started = pyqtSignal(int, bool)          # (req_id, is_followup)
+    analysis_mode_resolved = pyqtSignal(int, str)    # (req_id, "ocr-text" | "vision")
     stream_updated = pyqtSignal(int, str)            # (req_id, pelny_markdown_dotad)
     request_succeeded = pyqtSignal(int, object)      # (req_id, HistoryEntry)
     request_failed = pyqtSignal(int, str, bool)      # (req_id, komunikat, is_config_error)
@@ -45,6 +47,7 @@ class AIController(QObject):
         self,
         max_history: int = 30,
         providers: Optional[Dict[str, AIProvider]] = None,
+        ocr_engine: Optional[LocalOcrEngine] = None,
         parent: Optional[QObject] = None,
     ) -> None:
         super().__init__(parent)
@@ -53,6 +56,7 @@ class AIController(QObject):
             "openai": OpenAICompatibleProvider(),
             "anthropic": AnthropicProvider(),
         }
+        self._ocr_engine = ocr_engine or LocalOcrEngine()
         self._executor = ThreadPoolExecutor(
             max_workers=2, thread_name_prefix="ScreenLensAI"
         )
@@ -151,18 +155,21 @@ class AIController(QObject):
         fingerprint: Any,
         cfg: AppConfig,
     ) -> int:
-        png_bytes = encode_image_to_png_bytes(image, max_dim=cfg.max_image_dim)
         entry_template = HistoryEntry(
             timestamp=time.time(),
             provider=cfg.provider,
             model=cfg.active_model(),
             preset_label=cfg.preset_label(),
             initial_prompt=cfg.effective_prompt(),
-            image_png_bytes=png_bytes,
+            image_png_bytes=b"",
+            input_mode="vision",
+            extracted_text=None,
             turns=[],
             fingerprint=fingerprint,
         )
-        return self._start_worker(entry_template, cfg=cfg, is_followup=False)
+        return self._start_worker(
+            entry_template, cfg=cfg, is_followup=False, image=image.copy()
+        )
 
     def submit_followup(self, question: str, cfg: AppConfig) -> Optional[int]:
         base_entry = self.current_entry()
@@ -177,13 +184,19 @@ class AIController(QObject):
             preset_label=base_entry.preset_label,
             initial_prompt=base_entry.initial_prompt,
             image_png_bytes=base_entry.image_png_bytes,
+            input_mode=base_entry.input_mode,
+            extracted_text=base_entry.extracted_text,
             turns=copy.deepcopy(base_entry.turns) + [ConversationTurn(role="user", text=clean_q)],
             fingerprint=base_entry.fingerprint,
         )
-        return self._start_worker(entry_copy, cfg=cfg, is_followup=True)
+        return self._start_worker(entry_copy, cfg=cfg, is_followup=True, image=None)
 
     def _start_worker(
-        self, entry: HistoryEntry, cfg: AppConfig, is_followup: bool
+        self,
+        entry: HistoryEntry,
+        cfg: AppConfig,
+        is_followup: bool,
+        image: Optional[Image.Image] = None,
     ) -> int:
         cancel_ev = threading.Event()
         with self._lock:
@@ -205,6 +218,7 @@ class AIController(QObject):
             cfg_snapshot,
             is_followup,
             cancel_ev,
+            image,
         )
         return req_id
 
@@ -214,6 +228,86 @@ class AIController(QObject):
         with self._lock:
             return req_id == self._request_id
 
+    def _resolve_input_route(
+        self,
+        req_id: int,
+        entry: HistoryEntry,
+        cfg: AppConfig,
+        image: Optional[Image.Image],
+        cancel_ev: threading.Event,
+    ) -> Optional[bool]:
+        """Decyduje lokalnie między OCR-Text a Vision. Zwraca True, jeśli można kontynuować do API."""
+        if image is None:
+            self.analysis_mode_resolved.emit(req_id, entry.input_mode)
+            return True
+
+        mode = cfg.vision_routing_mode
+        if mode == "always_vision":
+            entry.image_png_bytes = encode_image_to_png_bytes(image, max_dim=cfg.max_image_dim)
+            entry.input_mode = "vision"
+            self.analysis_mode_resolved.emit(req_id, "vision")
+            return True
+
+        try:
+            analysis = self._ocr_engine.analyze_image(
+                image,
+                min_confidence=cfg.ocr_min_confidence,
+                non_text_area_threshold=cfg.ocr_non_text_area_threshold,
+            )
+        except Exception as exc:
+            if not self._is_still_current(req_id, cancel_ev):
+                return False
+            if mode == "text_only":
+                self._finish_error(req_id, cancel_ev, str(exc), True)
+                return False
+            logger.warning("Lokalny OCR niedostępny (%s) — fallback do Vision API.", exc)
+            entry.image_png_bytes = encode_image_to_png_bytes(image, max_dim=cfg.max_image_dim)
+            entry.input_mode = "vision"
+            self.analysis_mode_resolved.emit(req_id, "vision")
+            return True
+
+        if not self._is_still_current(req_id, cancel_ev):
+            return False
+
+        if mode == "text_only":
+            if not analysis.extracted_text.strip():
+                entry.input_mode = "ocr-text"
+                entry.turns.append(
+                    ConversationTurn(
+                        role="assistant",
+                        text="Brak czytelnego tekstu w ramce (tryb Tylko tekst — nie wysłano zapytania do API).",
+                    )
+                )
+                with self._lock:
+                    if req_id != self._request_id or self._shutting_down:
+                        return False
+                    if self._in_flight_req_id == req_id:
+                        self._in_flight_req_id = None
+                self.request_succeeded.emit(req_id, entry)
+                return False
+
+            logger.info("Routing AI -> OCR-Text [text_only] (%s)", analysis.reason)
+            entry.image_png_bytes = b""
+            entry.extracted_text = analysis.extracted_text
+            entry.input_mode = "ocr-text"
+            self.analysis_mode_resolved.emit(req_id, "ocr-text")
+            return True
+
+        # Tryb "hybrid"
+        if analysis.decision == ContentRouteDecision.TEXT_ONLY:
+            logger.info("Routing AI -> OCR-Text [hybrid] (%s)", analysis.reason)
+            entry.image_png_bytes = b""
+            entry.extracted_text = analysis.extracted_text
+            entry.input_mode = "ocr-text"
+            self.analysis_mode_resolved.emit(req_id, "ocr-text")
+            return True
+
+        logger.info("Routing AI -> Vision [hybrid] (%s)", analysis.reason)
+        entry.image_png_bytes = encode_image_to_png_bytes(image, max_dim=cfg.max_image_dim)
+        entry.input_mode = "vision"
+        self.analysis_mode_resolved.emit(req_id, "vision")
+        return True
+
     def _worker_run(
         self,
         req_id: int,
@@ -221,10 +315,14 @@ class AIController(QObject):
         cfg: AppConfig,
         is_followup: bool,
         cancel_ev: threading.Event,
+        image: Optional[Image.Image] = None,
     ) -> None:
         provider = self._providers.get(cfg.provider)
         if provider is None:
             self._finish_error(req_id, cancel_ev, f"Nieznany dostawca AI: {cfg.provider}", True)
+            return
+
+        if not self._resolve_input_route(req_id, entry, cfg, image, cancel_ev):
             return
 
         req = VisionRequest(
@@ -233,6 +331,7 @@ class AIController(QObject):
             model=cfg.active_model(),
             api_key=cfg.active_api_key(),
             base_url=cfg.openai_base_url,
+            extracted_text=entry.extracted_text,
             turns=list(entry.turns),
             timeout_seconds=cfg.request_timeout_seconds,
             stream=cfg.streaming_enabled,

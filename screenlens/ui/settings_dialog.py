@@ -24,7 +24,8 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from screenlens.config import PROMPT_PRESETS, PROVIDERS, AppConfig
+from screenlens.ai.local_ocr import is_rapidocr_available
+from screenlens.config import PROMPT_PRESETS, PROVIDERS, VISION_ROUTING_MODES, AppConfig
 from screenlens.logging_utils import get_recent_logs
 
 
@@ -147,6 +148,29 @@ class SettingsDialog(QDialog):
         self.spin_retries = QSpinBox()
         self.spin_retries.setRange(0, 5)
         form.addRow("Liczba ponowień przy 429/503:", self.spin_retries)
+
+        self.combo_routing = QComboBox()
+        for key, label in VISION_ROUTING_MODES:
+            self.combo_routing.addItem(label, userData=key)
+        form.addRow("Oszczędzanie tokenów (OCR):", self.combo_routing)
+
+        self.spin_ocr_conf = QDoubleSpinBox()
+        self.spin_ocr_conf.setRange(0.30, 0.95)
+        self.spin_ocr_conf.setSingleStep(0.05)
+        self.spin_ocr_conf.setDecimals(2)
+        form.addRow("Min. pewność lokalnego OCR:", self.spin_ocr_conf)
+
+        ocr_ok = is_rapidocr_available()
+        self.lbl_ocr_status = QLabel(
+            "Silnik RapidOCR: zainstalowany (gotowy)"
+            if ocr_ok
+            else "Silnik RapidOCR: brak pakietu (pip install rapidocr onnxruntime) — tryb hybrydowy użyje Vision"
+        )
+        self.lbl_ocr_status.setWordWrap(True)
+        self.lbl_ocr_status.setStyleSheet(
+            "color: #2EA043;" if ocr_ok else "color: #D29922;"
+        )
+        form.addRow("", self.lbl_ocr_status)
 
         return page
 
@@ -307,6 +331,11 @@ class SettingsDialog(QDialog):
         self.spin_timeout.setValue(self._cfg.request_timeout_seconds)
         self.spin_retries.setValue(self._cfg.max_retries)
 
+        r_idx = self.combo_routing.findData(self._cfg.vision_routing_mode)
+        if r_idx >= 0:
+            self.combo_routing.setCurrentIndex(r_idx)
+        self.spin_ocr_conf.setValue(self._cfg.ocr_min_confidence)
+
         p_idx = self.combo_preset.findData(self._cfg.prompt_preset)
         if p_idx >= 0:
             self.combo_preset.setCurrentIndex(p_idx)
@@ -345,6 +374,8 @@ class SettingsDialog(QDialog):
         self._cfg.streaming_enabled = self.chk_streaming.isChecked()
         self._cfg.request_timeout_seconds = float(self.spin_timeout.value())
         self._cfg.max_retries = int(self.spin_retries.value())
+        self._cfg.vision_routing_mode = str(self.combo_routing.currentData() or "hybrid")
+        self._cfg.ocr_min_confidence = float(self.spin_ocr_conf.value())
 
         self._cfg.prompt_preset = str(self.combo_preset.currentData() or "concise")
         self._cfg.custom_prompt = self.edit_custom_prompt.toPlainText().strip()

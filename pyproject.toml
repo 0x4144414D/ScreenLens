@@ -50,6 +50,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+ocr = [
+    "rapidocr>=2.0.0",
+    "onnxruntime>=1.17.0",
+]
 hotkeys = [
     "pynput>=1.7.6",
 ]

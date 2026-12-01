@@ -63,9 +63,20 @@ class VisionRequest:
     model: str
     api_key: str
     base_url: str = ""
+    extracted_text: Optional[str] = None
     turns: List[ConversationTurn] = field(default_factory=list)
     timeout_seconds: float = 30.0
     stream: bool = True
+
+    @property
+    def has_image(self) -> bool:
+        return bool(self.image_png_bytes)
+
+    def build_text_only_prompt(self) -> str:
+        text = (self.extracted_text or "").strip()
+        if not text:
+            return self.initial_prompt
+        return f"{self.initial_prompt}\n\n---\nRozpoznany tekst z ekranu:\n{text}"
 
 
 @dataclass
@@ -76,6 +87,8 @@ class HistoryEntry:
     preset_label: str
     initial_prompt: str
     image_png_bytes: bytes
+    input_mode: str = "vision"  # "vision" | "ocr-text"
+    extracted_text: Optional[str] = None
     turns: List[ConversationTurn] = field(default_factory=list)
     fingerprint: Optional[Any] = None
 

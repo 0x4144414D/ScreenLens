@@ -64,7 +64,7 @@ python3 -m venv .venv --system-site-packages
 # python -m venv .venv
 
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -e ".[hotkeys,dev]"
+pip install -e ".[ocr,hotkeys,dev]"
 ```
 
 ---

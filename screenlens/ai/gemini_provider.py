@@ -75,10 +75,16 @@ class GeminiProvider(AIProvider):
 
     @staticmethod
     def _build_contents(request: VisionRequest) -> list[Any]:
-        first_user_parts = [
-            types.Part.from_bytes(data=request.image_png_bytes, mime_type="image/png"),
-            types.Part.from_text(text=request.initial_prompt),
-        ]
+        if request.has_image:
+            first_user_parts = [
+                types.Part.from_bytes(data=request.image_png_bytes, mime_type="image/png"),
+                types.Part.from_text(text=request.initial_prompt),
+            ]
+        else:
+            first_user_parts = [
+                types.Part.from_text(text=request.build_text_only_prompt()),
+            ]
+
         if not request.turns:
             return first_user_parts
 

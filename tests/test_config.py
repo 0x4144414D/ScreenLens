@@ -55,6 +55,8 @@ class TestConfigAndSecurity(unittest.TestCase):
                 self.assertEqual(cfg.gemini_api_key, "from_dotenv")
 
                 cfg.provider = "anthropic"
+                cfg.vision_routing_mode = "text_only"
+                cfg.ocr_min_confidence = 0.1  # powinno zostać przycięte do 0.30
                 cfg.font_size_px = 99  # powinno zostać przycięte do 26
                 cfg.window_opacity = 0.1  # powinno zostać przycięte do 0.35
                 cfg.prompt_preset = "step_by_step"
@@ -62,6 +64,8 @@ class TestConfigAndSecurity(unittest.TestCase):
 
                 reloaded = mgr.load()
                 self.assertEqual(reloaded.provider, "anthropic")
+                self.assertEqual(reloaded.vision_routing_mode, "text_only")
+                self.assertAlmostEqual(reloaded.ocr_min_confidence, 0.30)
                 self.assertEqual(reloaded.font_size_px, 26)
                 self.assertAlmostEqual(reloaded.window_opacity, 0.35)
                 self.assertEqual(reloaded.prompt_preset, "step_by_step")
