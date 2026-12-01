@@ -19,8 +19,13 @@ jobs:
         include:
           - os: windows-latest
             artifact_name: ScreenLens-Windows-x64
+            archive_ext: zip
           - os: macos-latest
             artifact_name: ScreenLens-macOS
+            archive_ext: zip
+          - os: ubuntu-latest
+            artifact_name: ScreenLens-Linux-x64
+            archive_ext: tar.gz
 
     steps:
       - name: Checkout repository
@@ -31,6 +36,18 @@ jobs:
         with:
           python-version: "3.12"
           cache: "pip"
+
+      - name: Install Qt runtime libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libdbus-1-3 \
+            libegl1 \
+            libfontconfig1 \
+            libgl1 \
+            libglib2.0-0 \
+            libxkbcommon0
 
       - name: Install dependencies and PyInstaller
         run: |
@@ -44,22 +61,61 @@ jobs:
             --collect-submodules screenlens \
             script.py
 
-      - name: Archive Windows bundle
+      - name: Archive Windows bundle & build Inno Setup installer
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          Compress-Archive -Path dist/ScreenLens -DestinationPath ${{ matrix.artifact_name }}.zip
+          New-Item -ItemType Directory -Force -Path release-out | Out-Null
+          Compress-Archive -Path dist/ScreenLens -DestinationPath release-out/ScreenLens-Windows-x64.zip
+          $ver = "${{ github.ref_name }}".TrimStart("v")
+          if (-not $ver -or $ver -eq "main") { $ver = "0.2.0" }
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$ver" packaging\windows\screenlens.iss
 
-      - name: Archive macOS .app bundle (preserving framework symlinks)
+      - name: Build macOS .dmg installer
         if: runner.os == 'macOS'
         run: |
-          ditto -c -k --sequesterRsrc --keepParent dist/ScreenLens.app ${{ matrix.artifact_name }}.zip
+          mkdir -p release-out dmg-stage
+          cp -R dist/ScreenLens.app dmg-stage/
+          ln -s /Applications dmg-stage/Applications
+          hdiutil create -volname "ScreenLens" -srcfolder dmg-stage -ov -format UDZO release-out/ScreenLens-macOS.dmg
 
-      - name: Upload binary archive
+      - name: Archive Linux bundle & build .deb installer
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p release-out
+          tar -czf release-out/ScreenLens-Linux-x64.tar.gz -C dist ScreenLens
+          VER="${GITHUB_REF_NAME#v}"
+          if [ -z "$VER" ] || [ "$VER" = "main" ]; then VER="0.2.0"; fi
+          PKG="deb-stage"
+          mkdir -p "$PKG/DEBIAN" "$PKG/opt" "$PKG/usr/local/bin" "$PKG/usr/share/applications"
+          cp -r dist/ScreenLens "$PKG/opt/screenlens"
+          ln -s /opt/screenlens/ScreenLens "$PKG/usr/local/bin/screenlens"
+          cat <<EOF > "$PKG/DEBIAN/control"
+          Package: screenlens
+          Version: ${VER}
+          Section: utils
+          Priority: optional
+          Architecture: amd64
+          Maintainer: Adam
+          Description: Cross-platform AI vision overlay frame with streaming answers
+          EOF
+          cat <<EOF > "$PKG/usr/share/applications/screenlens.desktop"
+          [Desktop Entry]
+          Name=ScreenLens
+          Comment=AI vision overlay frame
+          Exec=/opt/screenlens/ScreenLens
+          Terminal=false
+          Type=Application
+          Categories=Utility;Development;
+          EOF
+          chmod 755 "$PKG/DEBIAN"
+          dpkg-deb --build "$PKG" release-out/ScreenLens-Linux-x64.deb
+
+      - name: Upload binary archives & installers
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact_name }}
-          path: ${{ matrix.artifact_name }}.zip
+          path: release-out/*
 
   build-python-package:
     name: Build Wheel & Source Dist
