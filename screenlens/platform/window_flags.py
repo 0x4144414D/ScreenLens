@@ -36,6 +36,10 @@ def configure_overlay_widget_attributes(
 
 def apply_platform_window_flags(widget: QWidget, stealth_mode: bool = True) -> str:
     """Stosuje natywne flagi systemowe (brak kradzieży fokusu, opcjonalne ukrycie na zrzutach)."""
+    from PyQt6.QtGui import QGuiApplication
+
+    if QGuiApplication.platformName() == "offscreen":
+        return "offscreen: pominięto natywne uchwyty okien"
     if sys.platform == "win32":
         return _apply_win32_flags(widget, stealth_mode=stealth_mode)
     if sys.platform == "darwin":
