@@ -2,6 +2,7 @@
 
 > 🇬🇧 **English** | 🇵🇱 [Wersja polska](README.pl.md)
 
+![CI](https://github.com/0x4144414D/ScreenLens/actions/workflows/ci.yml/badge.svg)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![PyQt6](https://img.shields.io/badge/GUI-PyQt6-41CD52?logo=qt&logoColor=white)
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20(X11%20%26%20Wayland)-informational)
@@ -9,8 +10,7 @@
 
 **ScreenLens** is a cross-platform, always-on-top AI vision overlay frame. Position the transparent, click-through frame over any part of your screen—lecture slides, documentation, code errors, quizzes, or foreign-language text—and get streamed Markdown answers in real time as the underlying content changes.
 
-<!-- Tip: Record a 10–15s GIF of moving the frame & streaming an answer, save it as docs/demo.gif, and uncomment below: -->
-<!-- ![ScreenLens Demo](docs/demo.gif) -->
+![ScreenLens Demo](docs/demo.gif)
 
 ---
 
@@ -113,8 +113,8 @@ Non-technical users can grab standalone archives (`ScreenLens-Windows-x64.zip` a
 ### Setup (Virtual Environment)
 
 ```bash
-git clone https://github.com/<your-username>/screenlens.git
-cd screenlens
+git clone https://github.com/0x4144414D/ScreenLens.git
+cd ScreenLens
 
 # On Linux Wayland, include --system-site-packages so PyGObject (gi) is visible inside the venv:
 python3 -m venv .venv --system-site-packages

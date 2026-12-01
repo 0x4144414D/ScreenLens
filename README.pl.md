@@ -2,6 +2,7 @@
 
 > 🇬🇧 [English version](README.md) | 🇵🇱 **Polski**
 
+![CI](https://github.com/0x4144414D/ScreenLens/actions/workflows/ci.yml/badge.svg)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![PyQt6](https://img.shields.io/badge/GUI-PyQt6-41CD52?logo=qt&logoColor=white)
 ![Platformy](https://img.shields.io/badge/platforma-Windows%20%7C%20macOS%20%7C%20Linux%20(X11%20%26%20Wayland)-informational)
@@ -9,8 +10,7 @@
 
 **ScreenLens** to wieloplatformowa, półprzezroczysta ramka wizyjna AI działająca zawsze na wierzchu ekranu (*always-on-top*). Przesuń i rozciągnij ramkę nad dowolny fragment ekranu — slajd z wykładu, dokumentację, komunikat błędu w kodzie, test czy tekst w obcym języku — a aplikacja wykryje zmianę treści i strumieniuje odpowiedź w formacie Markdown w czasie rzeczywistym.
 
-<!-- Wskazówka: Nagraj 10–15s GIF pokazujący przesunięcie ramki i odpowiedź AI, zapisz jako docs/demo.gif i odkomentuj poniżej: -->
-<!-- ![ScreenLens Demo](docs/demo.gif) -->
+![ScreenLens Demo](docs/demo.gif)
 
 ---
 
@@ -55,8 +55,8 @@ sudo apt install python3-gi python3-gi-cairo gir1.2-gst-plugins-base-1.0 \
 ### Konfiguracja środowiska wirtualnego
 
 ```bash
-git clone https://github.com/<twoj-login>/screenlens.git
-cd screenlens
+git clone https://github.com/0x4144414D/ScreenLens.git
+cd ScreenLens
 
 # Na Linux Wayland dodaj --system-site-packages, aby pakiet systemowy `gi` był widoczny w venv:
 python3 -m venv .venv --system-site-packages
