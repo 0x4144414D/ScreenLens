@@ -1,0 +1,8 @@
+PyQt6>=6.5.0
+mss>=9.0.1
+numpy>=1.24.0
+Pillow>=10.0.0
+google-genai>=1.0.0
+pyobjc-framework-Cocoa>=10.0; sys_platform == "darwin"
+# Opcjonalnie dla globalnych skrótów klawiszowych na macOS / Linux X11:
+# pynput>=1.7.6

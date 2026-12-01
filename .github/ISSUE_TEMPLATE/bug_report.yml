@@ -1,0 +1,48 @@
+name: Bug Report
+description: Report a bug, crash, or platform-specific overlay/capture issue
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report an issue! **Never paste API keys** in bug reports.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the unexpected behavior.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Launch `screenlens --debug`
+        2. Position the frame over ...
+        3. Click ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Operating System / Session
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS (Apple Silicon / Intel)
+        - Linux (Wayland — GNOME / KDE / Hyprland / Sway)
+        - Linux (X11)
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics output
+      description: Open `⚙ Settings → Diagnostyka → Kopiuj raport do schowka` and paste it below.
+      render: text
