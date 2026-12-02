@@ -12,13 +12,16 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from screenlens import __version__
 from screenlens.ai.base import (
     AIConfigError,
     AIError,
     AIProvider,
     AITransientError,
     VisionRequest,
+    get_ssl_context,
 )
+from screenlens.i18n import tr
 
 logger = logging.getLogger("screenlens.ai.openai")
 
@@ -31,7 +34,9 @@ def _is_local_endpoint(url: str) -> bool:
         return False
 
 
-def map_http_error(provider_label: str, exc: urllib.error.HTTPError) -> AIError:
+def map_http_error(
+    provider_label: str, exc: urllib.error.HTTPError, language: str = "pl"
+) -> AIError:
     code = exc.code
     detail = ""
     try:
@@ -49,27 +54,27 @@ def map_http_error(provider_label: str, exc: urllib.error.HTTPError) -> AIError:
 
     if code in (401, 403):
         return AIConfigError(
-            f"Błąd autoryzacji {provider_label} ({code}){short_detail}. Sprawdź klucz API w ⚙ Ustawienia.",
+            tr(language, "ai_auth_error", provider=provider_label, code=code, detail=short_detail),
             status_code=code,
         )
     if code == 404:
         return AIError(
-            f"Nie znaleziono modelu lub endpointu {provider_label} (404){short_detail}.",
+            tr(language, "ai_not_found", provider=provider_label, detail=short_detail),
             retryable=False,
             status_code=404,
         )
     if code == 429:
         return AITransientError(
-            f"Limit zapytań {provider_label} (429){short_detail}.",
+            tr(language, "ai_rate_limit", provider=provider_label, detail=short_detail),
             status_code=429,
         )
     if code in (408, 500, 502, 503, 504):
         return AITransientError(
-            f"Serwer {provider_label} chwilowo niedostępny ({code}){short_detail}.",
+            tr(language, "ai_server_unavailable", provider=provider_label, code=code, detail=short_detail),
             status_code=code,
         )
     return AIError(
-        f"Błąd HTTP {code} z {provider_label}{short_detail}.",
+        tr(language, "ai_http_error", code=code, provider=provider_label, detail=short_detail),
         retryable=False,
         status_code=code,
     )
@@ -141,9 +146,7 @@ class OpenAICompatibleProvider(AIProvider):
 
         api_key = request.api_key.strip()
         if not api_key and not _is_local_endpoint(endpoint):
-            raise AIConfigError(
-                "Brak klucza OPENAI_API_KEY. Uzupełnij klucz w ⚙ Ustawienia lub pliku .env."
-            )
+            raise AIConfigError(tr(request.language, "ai_missing_openai_key"))
 
         body = {
             "model": request.model,
@@ -153,7 +156,7 @@ class OpenAICompatibleProvider(AIProvider):
         headers = {
             "Content-Type": "application/json",
             "Accept": "text/event-stream" if request.stream else "application/json",
-            "User-Agent": "ScreenLens/0.2",
+            "User-Agent": f"ScreenLens/{__version__}",
         }
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
@@ -166,7 +169,9 @@ class OpenAICompatibleProvider(AIProvider):
         )
 
         try:
-            with urllib.request.urlopen(req, timeout=request.timeout_seconds) as resp:
+            with urllib.request.urlopen(
+                req, timeout=request.timeout_seconds, context=get_ssl_context()
+            ) as resp:
                 if request.stream:
                     yield from self.parse_sse_lines(resp, cancel_event)
                 else:
@@ -181,9 +186,9 @@ class OpenAICompatibleProvider(AIProvider):
             raise
         except urllib.error.HTTPError as exc:
             logger.warning("HTTPError OpenAI (%s): %s", endpoint, exc)
-            raise map_http_error("OpenAI API", exc) from exc
+            raise map_http_error("OpenAI API", exc, language=request.language) from exc
         except (urllib.error.URLError, TimeoutError, socket.timeout, ConnectionError, OSError) as exc:
             logger.warning("Błąd sieciowy OpenAI (%s): %s", endpoint, exc)
             raise AITransientError(
-                "Błąd sieci lub przekroczony czas oczekiwania na odpowiedź OpenAI API."
+                tr(request.language, "ai_network_error", provider="OpenAI API")
             ) from exc

@@ -287,6 +287,41 @@ class TestScreenOverlayUI(unittest.TestCase):
             self.assertEqual(reloaded.wayland_restore_token, "wayland_tok_987654")
             self.assertEqual(reloaded.font_size_px, 15)
 
+    def test_live_language_switch_english_and_polish(self) -> None:
+        from screenlens.ui.settings_dialog import SettingsDialog
+
+        with tempfile.TemporaryDirectory() as tmp:
+            overlay = self._create_overlay(tmp)
+            overlay.show()
+            QApplication.processEvents()
+
+            dlg = SettingsDialog(
+                config=overlay.config,
+                diagnostics_provider=overlay.build_diagnostics_summary,
+            )
+            en_idx = dlg.combo_language.findData("en")
+            self.assertGreaterEqual(en_idx, 0)
+            dlg.combo_language.setCurrentIndex(en_idx)
+            self.assertEqual(dlg.btn_save.text(), "Save Settings")
+            dlg._on_save()
+            overlay.apply_updated_config(dlg.result_config())
+
+            self.assertEqual(overlay.btn_followup.text(), "✎ Follow up")
+            self.assertEqual(overlay.btn_copy.text(), "⎘ Copy")
+            self.assertIn("Mode: Concise answer", overlay.btn_preset.text())
+
+            pl_idx = dlg.combo_language.findData("pl")
+            self.assertGreaterEqual(pl_idx, 0)
+            dlg.combo_language.setCurrentIndex(pl_idx)
+            self.assertEqual(dlg.btn_save.text(), "Zapisz ustawienia")
+            dlg._on_save()
+            overlay.apply_updated_config(dlg.result_config())
+
+            self.assertEqual(overlay.btn_followup.text(), "✎ Doprecyzuj")
+            self.assertEqual(overlay.btn_copy.text(), "⎘ Kopiuj")
+            self.assertIn("Tryb: Zwięzła odpowiedź", overlay.btn_preset.text())
+            overlay.request_quit()
+
 
 if __name__ == "__main__":
     unittest.main()

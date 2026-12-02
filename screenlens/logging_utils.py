@@ -89,7 +89,7 @@ def setup_logging(
         and not isinstance(h, (RingBufferLogHandler, RotatingFileHandler))
         for h in logger.handlers
     )
-    if not has_stream:
+    if not has_stream and sys.stderr is not None:
         sh = logging.StreamHandler(sys.stderr)
         sh.setFormatter(ring_fmt)
         logger.addHandler(sh)

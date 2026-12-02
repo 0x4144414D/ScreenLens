@@ -5,6 +5,19 @@ All notable changes to **ScreenLens** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] - 2026-12-02
+
+### Added
+- Full **English & Polish (`EN` / `PL`)** localization across the overlay, Settings & Diagnostics dialog, Follow-Up popup, tray menu, AI error messages, and localized prompt presets, with automatic OS language detection (`auto`), live language switcher, and `--lang {auto,en,pl}` CLI flag.
+- Local **RapidOCR** + hybrid text/vision token-saving router (`hybrid`, `text_only`, `always_vision`) with pre-bundled ONNX models inside standalone executables and installers for out-of-the-box offline OCR.
+- Native installers & standalone executables built in CI: Windows Inno Setup (`ScreenLens-Setup-x64.exe` + `.zip`), macOS (`ScreenLens-macOS.dmg`), and Linux (`ScreenLens-Linux-x64.deb` + `.tar.gz`), complete with application icons and `--smoke-test` bundle verification.
+
+### Fixed
+- Guarded RapidOCR model directory resolution in read-only frozen installations (`Program Files`, `/opt`, `.app`) with automatic fallback to user-writable cache directories.
+- Bundled `certifi` CA certificates and SSL context for `urllib`-based OpenAI/Anthropic providers in frozen PyInstaller builds.
+- Guarded `logging.StreamHandler(sys.stderr)` when running `--windowed` GUI executables without a console (`sys.stderr is None`).
+- Declared all required Qt/XCB/GL/GStreamer runtime dependencies in the Linux `.deb` package and bundled `PyGObject` (`gi`) for out-of-the-box Wayland `ScreenCast` Portal capture.
+
 ## [0.2.0] - 2026-12-01
 
 ### Added

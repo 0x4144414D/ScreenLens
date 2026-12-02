@@ -13,14 +13,17 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from screenlens.i18n import tr
+
 
 class FollowUpPopup(QWidget):
     """Bezramkowy pasek dopytywania kontekstowego otwierany pod ramką ScreenLens."""
 
     submitted = pyqtSignal(str)
 
-    def __init__(self, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, parent: Optional[QWidget] = None, language: str = "auto") -> None:
         super().__init__(parent)
+        self._language = language
         self.setWindowFlags(
             Qt.WindowType.Tool
             | Qt.WindowType.FramelessWindowHint
@@ -83,13 +86,10 @@ class FollowUpPopup(QWidget):
         row.setSpacing(6)
 
         self.input_edit = QLineEdit()
-        self.input_edit.setPlaceholderText(
-            "Doprecyzuj (np. 'wyjaśnij krócej', 'podaj sam wynik') — Enter = wyślij, Esc = zamknij"
-        )
         self.input_edit.returnPressed.connect(self._on_submit)
         row.addWidget(self.input_edit, stretch=1)
 
-        self.btn_send = QPushButton("Wyślij ↵")
+        self.btn_send = QPushButton()
         self.btn_send.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_send.clicked.connect(self._on_submit)
         row.addWidget(self.btn_send)
@@ -99,6 +99,13 @@ class FollowUpPopup(QWidget):
         self.btn_close.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_close.clicked.connect(self.hide)
         row.addWidget(self.btn_close)
+
+        self.retranslate_ui(self._language)
+
+    def retranslate_ui(self, language: str) -> None:
+        self._language = language
+        self.input_edit.setPlaceholderText(tr(language, "followup_placeholder"))
+        self.btn_send.setText(tr(language, "followup_send"))
 
     def open_anchored(self, anchor_global_bottom_left: QPoint, width: int) -> None:
         w = max(320, width)

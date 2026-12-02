@@ -13,19 +13,17 @@ jobs:
   build-binaries:
     name: Build Standalone (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
             artifact_name: ScreenLens-Windows-x64
-            archive_ext: zip
           - os: macos-latest
             artifact_name: ScreenLens-macOS
-            archive_ext: zip
           - os: ubuntu-latest
             artifact_name: ScreenLens-Linux-x64
-            archive_ext: tar.gz
 
     steps:
       - name: Checkout repository
@@ -37,7 +35,7 @@ jobs:
           python-version: "3.12"
           cache: "pip"
 
-      - name: Install Qt runtime libraries (Linux)
+      - name: Install Qt, GStreamer & Wayland libraries (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
@@ -47,15 +45,79 @@ jobs:
             libfontconfig1 \
             libgl1 \
             libglib2.0-0 \
-            libxkbcommon0
+            libxkbcommon0 \
+            libxkbcommon-x11-0 \
+            libxcb-cursor0 \
+            libxcb-icccm4 \
+            libxcb-image0 \
+            libxcb-keysyms1 \
+            libxcb-randr0 \
+            libxcb-render-util0 \
+            libxcb-shape0 \
+            libxcb-xfixes0 \
+            libxcb-xkb1 \
+            libgirepository1.0-dev \
+            libgirepository-2.0-dev \
+            libcairo2-dev \
+            pkg-config \
+            gir1.2-gst-plugins-base-1.0 \
+            gstreamer1.0-pipewire \
+            gstreamer1.0-plugins-base \
+            gstreamer1.0-plugins-good
 
       - name: Install dependencies and PyInstaller
         run: |
           python -m pip install --upgrade pip
           pip install ".[hotkeys,ocr,bundle]"
 
-      - name: Build bundle with PyInstaller
-        run: pyinstaller --noconfirm --clean --windowed --name ScreenLens --collect-submodules screenlens --collect-all rapidocr --collect-all onnxruntime script.py
+      - name: Install PyGObject for Wayland PipeWire capture (Linux)
+        if: runner.os == 'Linux'
+        run: pip install PyGObject
+
+      - name: Pre-download RapidOCR ONNX models into bundle
+        run: |
+          python -c "
+          from PIL import Image, ImageDraw
+          from screenlens.ai.local_ocr import LocalOcrEngine
+          img = Image.new('RGB', (320, 80), 'white')
+          draw = ImageDraw.Draw(img)
+          draw.text((20, 24), 'ScreenLens OCR 123', fill='black')
+          eng = LocalOcrEngine()
+          lines = eng.recognize(img)
+          print('Preloaded RapidOCR models, detected lines:', len(lines))
+          "
+
+      - name: Build Windows bundle with PyInstaller
+        if: runner.os == 'Windows'
+        run: pyinstaller --noconfirm --clean --windowed --name ScreenLens --icon packaging/windows/screenlens.ico --collect-submodules screenlens --collect-submodules pynput --collect-all rapidocr --collect-all onnxruntime --collect-data certifi script.py
+
+      - name: Build macOS bundle with PyInstaller
+        if: runner.os == 'macOS'
+        run: pyinstaller --noconfirm --clean --windowed --name ScreenLens --icon packaging/macos/screenlens.icns --osx-bundle-identifier com.screenlens.app --collect-submodules screenlens --collect-submodules pynput --collect-all rapidocr --collect-all onnxruntime --collect-data certifi script.py
+
+      - name: Build Linux bundle with PyInstaller
+        if: runner.os == 'Linux'
+        run: pyinstaller --noconfirm --clean --windowed --name ScreenLens --icon packaging/screenlens.png --collect-submodules screenlens --collect-submodules pynput --collect-all rapidocr --collect-all onnxruntime --collect-data certifi --hidden-import gi --hidden-import gi.repository.Gio --hidden-import gi.repository.GLib --hidden-import gi.repository.Gst script.py
+
+      - name: Smoke-test Windows bundle
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $proc = Start-Process -FilePath ".\dist\ScreenLens\ScreenLens.exe" -ArgumentList "--smoke-test" -Wait -PassThru -NoNewWindow
+          if ($proc.ExitCode -ne 0) { throw "Smoke test failed with exit code $($proc.ExitCode)" }
+
+      - name: Smoke-test macOS bundle
+        if: runner.os == 'macOS'
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ./dist/ScreenLens.app/Contents/MacOS/ScreenLens --smoke-test
+
+      - name: Smoke-test Linux bundle
+        if: runner.os == 'Linux'
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ./dist/ScreenLens/ScreenLens --smoke-test
 
       - name: Archive Windows bundle & build Inno Setup installer
         if: runner.os == 'Windows'
@@ -64,7 +126,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path release-out | Out-Null
           Compress-Archive -Path dist/ScreenLens -DestinationPath release-out/ScreenLens-Windows-x64.zip
           $ver = "${{ github.ref_name }}".TrimStart("v")
-          if (-not $ver -or $ver -eq "main") { $ver = "0.2.0" }
+          if (-not $ver -or $ver -eq "main") { $ver = "0.2.2" }
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$ver" packaging\windows\screenlens.iss
 
       - name: Build macOS .dmg installer
@@ -81,11 +143,12 @@ jobs:
           mkdir -p release-out
           tar -czf release-out/ScreenLens-Linux-x64.tar.gz -C dist ScreenLens
           VER="${GITHUB_REF_NAME#v}"
-          if [ -z "$VER" ] || [ "$VER" = "main" ]; then VER="0.2.0"; fi
+          if [ -z "$VER" ] || [ "$VER" = "main" ]; then VER="0.2.2"; fi
           PKG="deb-stage"
-          mkdir -p "$PKG/DEBIAN" "$PKG/opt" "$PKG/usr/local/bin" "$PKG/usr/share/applications"
+          mkdir -p "$PKG/DEBIAN" "$PKG/opt" "$PKG/usr/local/bin" "$PKG/usr/share/applications" "$PKG/usr/share/icons/hicolor/256x256/apps"
           cp -r dist/ScreenLens "$PKG/opt/screenlens"
           ln -s /opt/screenlens/ScreenLens "$PKG/usr/local/bin/screenlens"
+          cp packaging/screenlens.png "$PKG/usr/share/icons/hicolor/256x256/apps/screenlens.png"
           cat <<EOF > "$PKG/DEBIAN/control"
           Package: screenlens
           Version: ${VER}
@@ -93,6 +156,8 @@ jobs:
           Priority: optional
           Architecture: amd64
           Maintainer: Adam
+          Depends: libdbus-1-3, libegl1, libfontconfig1, libgl1, libglib2.0-0, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, libxcb-randr0, libxcb-render-util0, libxcb-shape0, libxcb-xfixes0, libxcb-xkb1, libxkbcommon0, libxkbcommon-x11-0
+          Recommends: gstreamer1.0-pipewire, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good
           Description: Cross-platform AI vision overlay frame with streaming answers
           EOF
           cat <<EOF > "$PKG/usr/share/applications/screenlens.desktop"
@@ -100,6 +165,7 @@ jobs:
           Name=ScreenLens
           Comment=AI vision overlay frame
           Exec=/opt/screenlens/ScreenLens
+          Icon=screenlens
           Terminal=false
           Type=Application
           Categories=Utility;Development;
@@ -144,6 +210,18 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Clean up previous GitHub releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CURRENT_TAG: ${{ github.ref_name }}
+        run: |
+          gh release list --repo "${{ github.repository }}" --limit 100 --json tagName --jq '.[].tagName' | while read -r tag; do
+            if [ -n "$tag" ] && [ "$tag" != "$CURRENT_TAG" ]; then
+              echo "Deleting previous release: $tag"
+              gh release delete "$tag" --repo "${{ github.repository }}" --yes --cleanup-tag || true
+            fi
+          done
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:

@@ -22,8 +22,9 @@
   - **Google Gemini** (`google-genai` SDK)
   - **OpenAI & Compatible APIs** (OpenAI, OpenRouter, Groq, local **Ollama `/v1`**, LM Studio — zero extra SDK dependencies via SSE streaming)
   - **Anthropic Claude** (Claude Vision via native HTTP SSE streaming)
-- **Follow-Up Chat & Answer History** — Ask contextual follow-up questions about the captured frame (`Dopytaj`) and browse previous captures/answers (`◄` / `►`).
-- **Prompt Presets** — Switch on the fly between *Concise Answer*, *Step-by-Step*, *Translate (PL ↔ EN)*, *OCR (Markdown + Math)*, *Code / Debugging*, or your own *Custom Prompt*.
+- **Follow-Up Chat & Answer History** — Ask contextual follow-up questions about the captured frame and browse previous captures/answers (`◄` / `►`).
+- **Bilingual UI (English & Polish)** — Automatic OS language detection with instant switching between English and Polish in **⚙ Settings** (including localized prompt presets).
+- **Prompt Presets** — Switch on the fly between *Concise Answer*, *Step-by-Step*, *Translate (EN ↔ PL)*, *OCR (Markdown + Math)*, *Code / Debugging*, or your own *Custom Prompt*.
 - **Native Platform Integration & Stealth Mode**:
   - **Windows 10/11:** Win32 `WS_EX_NOACTIVATE`, `RegisterHotKey`, and `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` so the overlay excludes itself from captures.
   - **macOS:** Cocoa `NSPanel` full-screen/all-spaces behavior, Retina HiDPI coordinate scaling, and `NSWindowSharingNone`.
@@ -93,11 +94,14 @@ tests/                      # Unit & headless PyQt6 (offscreen) UI test suite
 
 ## Installation
 
-### Option A — Prebuilt Binaries (Windows & macOS)
+### Option A — Prebuilt Installers & Executables (Windows, macOS & Linux)
 
-Non-technical users can grab standalone archives (`ScreenLens-Windows-x64.zip` and `ScreenLens-macOS.zip`) directly from the [**Releases**](../../releases) page:
-1. Extract the archive and launch **ScreenLens** *(on macOS without a paid Developer ID signature, right-click → Open or run `xattr -cr ScreenLens.app`)*.
-2. Click **⚙** on the overlay top bar, paste your API key (or point to local Ollama), and click **Zapisz ustawienia** (*Save settings*).
+Non-technical users can download ready-to-run installers or standalone archives directly from the [**Releases**](../../releases) page (includes pre-bundled local RapidOCR models — works out-of-the-box):
+- **Windows:** `ScreenLens-Setup-x64.exe` (installer) or `ScreenLens-Windows-x64.zip` (portable).
+- **macOS:** `ScreenLens-macOS.dmg` *(for unsigned builds, right-click → Open or run `xattr -cr /Applications/ScreenLens.app`)*.
+- **Linux:** `ScreenLens-Linux-x64.deb` (`sudo apt install ./ScreenLens-Linux-x64.deb`) or `ScreenLens-Linux-x64.tar.gz` (portable).
+
+Launch **ScreenLens**, click **⚙** on the overlay top bar, paste your API key (or point to local Ollama), and click **Save Settings**.
 
 ### Option B — From Source (Python 3.10+)
 
@@ -174,6 +178,7 @@ screenlens --provider openai --model gpt-4o --debug
 | Flag | Description |
 | :--- | :--- |
 | `--debug` | Enable `DEBUG`-level diagnostic logging |
+| `--lang {auto,en,pl}` | Override UI language (`auto`, `en`, `pl`) |
 | `--provider {gemini,openai,anthropic}` | Override active AI provider for the current session |
 | `--model <MODEL_NAME>` | Override model name for the active provider |
 | `--no-tray` | Disable the system tray icon |

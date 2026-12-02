@@ -22,7 +22,8 @@
   - **Google Gemini** (oficjalne SDK `google-genai`)
   - **OpenAI i kompatybilne API** (OpenAI, OpenRouter, Groq, lokalna **Ollama `/v1`**, LM Studio — lekki parser SSE w czystej bibliotece standardowej)
   - **Anthropic Claude** (Claude Vision ze streamingiem SSE)
-- **Dopytywanie (*Follow-Up*) i historia odpowiedzi** — zadawaj pytania uzupełniające do bieżącego zrzutu (**✎ Doprecyzuj**) i przeglądaj wcześniejsze analizy (**◀** / **▶**).
+- **Dopytywanie (*Follow-Up*) i historia odpowiedzi** — zadawaj pytania uzupełniające do bieżącego zrzutu (**✎ Doprecyzuj** / **✎ Follow up**) i przeglądaj wcześniejsze analizy (**◀** / **▶**).
+- **Dwujęzyczny interfejs (Polski i English)** — automatyczne wykrywanie języka systemu z możliwością natychmiastowego przełączenia w **⚙ Ustawienia** (wraz z przetłumaczonymi presetami promptów).
 - **Gotowe tryby promptów** — szybkie przełączanie na górnym pasku między trybami: *Zwięzła odpowiedź*, *Krok po kroku*, *Przetłumacz (PL ↔ EN)*, *OCR (przepisz tekst i wzory)*, *Kod / Debugowanie* oraz *Własny prompt*.
 - **Natywna integracja z systemem i tryb Stealth**:
   - **Windows 10/11:** Win32 `WS_EX_NOACTIVATE`, globalne `RegisterHotKey` oraz `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` ukrywające ramkę przed zrzutami ekranu.
@@ -33,11 +34,12 @@
 
 ## Pobieranie (dla użytkowników bez Pythona)
 
-Gotowe paczki dla systemów **Windows (`.zip` z `ScreenLens.exe`)** oraz **macOS (`ScreenLens.app`)** są budowane automatycznie i publikowane w zakładce [**Releases**](../../releases):
+Gotowe instalatory i paczki wykonywalne (*out-of-the-box*, z wbudowanymi modelami lokalnego RapidOCR) są budowane automatycznie i publikowane w zakładce [**Releases**](../../releases):
+- **Windows:** `ScreenLens-Setup-x64.exe` (instalator) lub `ScreenLens-Windows-x64.zip` (wersja przenośna).
+- **macOS:** `ScreenLens-macOS.dmg` *(przy pierwszym uruchomieniu niepodpisanej aplikacji: kliknij prawym przyciskiem → Otwórz lub wykonaj `xattr -cr /Applications/ScreenLens.app`)*.
+- **Linux:** `ScreenLens-Linux-x64.deb` (`sudo apt install ./ScreenLens-Linux-x64.deb`) lub `ScreenLens-Linux-x64.tar.gz`.
 
-1. Pobierz archiwum dla swojego systemu z najnowszego wydania i rozpakuj je.
-2. Uruchom `ScreenLens` *(na macOS przy pierwszym uruchomieniu niepodpisanej aplikacji: kliknij prawym przyciskiem → Otwórz lub wykonaj `xattr -cr ScreenLens.app`)*.
-3. Kliknij ikonę **⚙** na górnym pasku ramki, wklej klucz API wybranego dostawcy (lub wskaż lokalną Ollamę) i kliknij **Zapisz ustawienia**.
+Uruchom **ScreenLens**, kliknij ikonę **⚙** na górnym pasku ramki, wklej klucz API wybranego dostawcy (lub wskaż lokalną Ollamę) i kliknij **Zapisz ustawienia**.
 
 ---
 

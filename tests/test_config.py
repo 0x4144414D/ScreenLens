@@ -54,6 +54,7 @@ class TestConfigAndSecurity(unittest.TestCase):
                 cfg = mgr.load()
                 self.assertEqual(cfg.gemini_api_key, "from_dotenv")
 
+                cfg.language = "pl"
                 cfg.provider = "anthropic"
                 cfg.vision_routing_mode = "text_only"
                 cfg.ocr_min_confidence = 0.1  # powinno zostać przycięte do 0.30
@@ -63,6 +64,7 @@ class TestConfigAndSecurity(unittest.TestCase):
                 mgr.save(cfg)
 
                 reloaded = mgr.load()
+                self.assertEqual(reloaded.language, "pl")
                 self.assertEqual(reloaded.provider, "anthropic")
                 self.assertEqual(reloaded.vision_routing_mode, "text_only")
                 self.assertAlmostEqual(reloaded.ocr_min_confidence, 0.30)
@@ -70,6 +72,19 @@ class TestConfigAndSecurity(unittest.TestCase):
                 self.assertAlmostEqual(reloaded.window_opacity, 0.35)
                 self.assertEqual(reloaded.prompt_preset, "step_by_step")
                 self.assertIn("krok po kroku", reloaded.effective_prompt().lower())
+
+                reloaded.language = "en"
+                self.assertEqual(reloaded.preset_label(), "Step by step")
+                self.assertIn("step by step", reloaded.effective_prompt().lower())
+
+    def test_language_auto_detection(self) -> None:
+        cfg = AppConfig(language="auto")
+        with patch.dict(os.environ, {"LC_ALL": "en_US.UTF-8"}, clear=True):
+            self.assertEqual(cfg.effective_language(), "en")
+            self.assertEqual(cfg.preset_label(), "Concise answer")
+        with patch.dict(os.environ, {"LC_ALL": "pl_PL.UTF-8"}, clear=True):
+            self.assertEqual(cfg.effective_language(), "pl")
+            self.assertEqual(cfg.preset_label(), "Zwięzła odpowiedź")
 
 
 if __name__ == "__main__":

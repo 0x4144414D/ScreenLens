@@ -16,41 +16,29 @@ from screenlens.ai.base import (
     AITransientError,
     VisionRequest,
 )
+from screenlens.i18n import tr
 
 logger = logging.getLogger("screenlens.ai.gemini")
 
 
-def _classify_gemini_exception(exc: Exception) -> AIError:
+def _classify_gemini_exception(exc: Exception, language: str = "pl") -> AIError:
     msg = str(exc)
     low = msg.lower()
     code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
 
     if code in (401, 403) or "api_key_invalid" in low or "permission_denied" in low or "unauthenticated" in low:
-        return AIConfigError(
-            "Nieprawidłowy klucz GEMINI_API_KEY lub brak uprawnień (sprawdź ⚙ Ustawienia).",
-            status_code=code,
-        )
+        return AIConfigError(tr(language, "gemini_auth_error"), status_code=code)
     if code == 404 or "not_found" in low or "not found" in low:
-        return AIError(
-            "Nie znaleziono wybranego modelu Gemini (sprawdź nazwę modelu w ⚙ Ustawienia).",
-            retryable=False,
-            status_code=404,
-        )
+        return AIError(tr(language, "gemini_not_found"), retryable=False, status_code=404)
     if code == 429 or "resource_exhausted" in low or "quota" in low or "429" in low:
-        return AITransientError(
-            "Przekroczono limit zapytań Gemini API (429).",
-            status_code=429,
-        )
+        return AITransientError(tr(language, "gemini_rate_limit"), status_code=429)
     if code in (500, 502, 503, 504) or "unavailable" in low or "deadline" in low or "timeout" in low or "timed out" in low:
-        return AITransientError(
-            "Przekroczono czas oczekiwania lub serwer Gemini jest chwilowo przeciążony.",
-            status_code=code,
-        )
+        return AITransientError(tr(language, "gemini_timeout"), status_code=code)
     if isinstance(exc, (TimeoutError, ConnectionError, OSError)):
-        return AITransientError("Błąd połączenia sieciowego z Gemini API.")
+        return AITransientError(tr(language, "gemini_network"))
 
     short = msg.splitlines()[0][:160] if msg else type(exc).__name__
-    return AIError(f"Błąd Gemini API: {short}", retryable=False, status_code=code)
+    return AIError(tr(language, "gemini_generic", detail=short), retryable=False, status_code=code)
 
 
 class GeminiProvider(AIProvider):
@@ -102,9 +90,7 @@ class GeminiProvider(AIProvider):
         self, request: VisionRequest, cancel_event: threading.Event
     ) -> Iterator[str]:
         if not request.api_key.strip():
-            raise AIConfigError(
-                "Brak klucza GEMINI_API_KEY. Kliknij ⚙ Ustawienia lub skonfiguruj plik .env."
-            )
+            raise AIConfigError(tr(request.language, "ai_missing_gemini_key"))
 
         client = self._get_client(request.api_key.strip(), request.timeout_seconds)
         contents = self._build_contents(request)
@@ -133,7 +119,7 @@ class GeminiProvider(AIProvider):
             raise
         except Exception as exc:
             logger.warning("Wyjątek Gemini API: %s", exc)
-            raise _classify_gemini_exception(exc) from exc
+            raise _classify_gemini_exception(exc, language=request.language) from exc
 
     def close(self) -> None:
         with self._lock:

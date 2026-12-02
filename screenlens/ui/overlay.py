@@ -35,6 +35,7 @@ from screenlens.capture.base import CaptureBackend
 from screenlens.capture.detector import ChangeDetector, DetectorSettings, PollDecision
 from screenlens.capture.wayland_portal import PORTAL_PENDING_WARNING
 from screenlens.config import PROMPT_PRESETS, AppConfig, ConfigManager
+from screenlens.i18n import get_prompt_presets, tr
 from screenlens.logging_utils import get_log_file_path
 from screenlens.platform.environment import PlatformInfo
 from screenlens.platform.hotkeys import HotkeyManager
@@ -91,7 +92,7 @@ class ScreenOverlay(QWidget):
         self._shutting_down: bool = False
         self._is_collapsed: bool = False
         self._expanded_height: int = self._cfg.window_height
-        self._native_flags_summary: str = "oczekuje na showEvent"
+        self._native_flags_summary: str = tr(self._cfg.effective_language(), "diag_waiting_show")
 
         # Stan przeciągania / rozciągania
         self._drag_mode: Optional[str] = None
@@ -101,8 +102,10 @@ class ScreenOverlay(QWidget):
 
         # Stan obramowania: idle | detecting | analyzing | paused | error
         self._border_state: str = "idle" if self._cfg.auto_detect else "paused"
+        self._is_followup_active: bool = False
         self._raw_answer_markdown: str = ""
         self._last_capture_warning: Optional[str] = self._capture.status_warning()
+        self._native_flags_summary: str = tr(self._cfg.effective_language(), "diag_waiting_show")
 
         # Detektor zmian
         self._detector = ChangeDetector(self._make_detector_settings())
@@ -127,7 +130,7 @@ class ScreenOverlay(QWidget):
         self._ai.history_changed.connect(self._on_history_changed)
 
         # Okienko dopytywania (follow-up)
-        self._followup_popup = FollowUpPopup()
+        self._followup_popup = FollowUpPopup(language=self._cfg.language)
         self._followup_popup.submitted.connect(self._on_followup_submitted)
 
         # Skróty klawiszowe
@@ -135,7 +138,7 @@ class ScreenOverlay(QWidget):
         self._hotkeys.solve_requested.connect(self.trigger_manual_solve)
         self._hotkeys.toggle_auto_requested.connect(self.toggle_auto_detect)
         self._hotkeys.toggle_collapse_requested.connect(self.toggle_collapse)
-        self._refresh_hotkeys_and_tooltips()
+        self.retranslate_ui()
 
         # Timer odpytywania ekranu
         self._poll_timer = QTimer(self)
@@ -420,43 +423,57 @@ class ScreenOverlay(QWidget):
         )
 
     def _show_welcome_or_key_hint(self) -> None:
+        lang = self._cfg.effective_language()
         warn = self._capture.status_warning()
         if not self._cfg.active_api_key() and self._cfg.provider != "openai":
-            self.set_answer_markdown(
-                "Brak skonfigurowanego klucza API. Kliknij **⚙** na górnym pasku "
-                "lub utwórz plik `.env`, aby rozpocząć."
-            )
+            self.set_answer_markdown(tr(lang, "hint_missing_key"))
             return
         if not self._cfg.active_api_key() and "localhost" not in self._cfg.openai_base_url and "127.0.0.1" not in self._cfg.openai_base_url:
-            self.set_answer_markdown(
-                "Brak skonfigurowanego klucza API. Kliknij **⚙** na górnym pasku "
-                "lub utwórz plik `.env`, aby rozpocząć."
-            )
+            self.set_answer_markdown(tr(lang, "hint_missing_key"))
             return
         if warn:
-            self.set_answer_markdown(
-                f"**Informacja systemowa:** {warn}\n\n"
-                "Ustaw ramkę nad pytaniem lub kliknij **↻**, aby przeanalizować obszar."
-            )
+            self.set_answer_markdown(tr(lang, "hint_system_info", warn=warn))
         else:
-            self.set_answer_markdown(
-                "Ustaw i rozciągnij ramkę nad pytaniem — wykrywanie zmian działa automatycznie."
-            )
+            self.set_answer_markdown(tr(lang, "hint_ready"))
+
+    def retranslate_ui(self) -> None:
+        lang = self._cfg.effective_language()
+        self.btn_preset.setText(tr(lang, "mode_btn", label=self._cfg.preset_label()))
+        self.btn_preset.setToolTip(tr(lang, "mode_tooltip"))
+        self.btn_auto.setText(
+            tr(lang, "auto_btn_on" if self._cfg.auto_detect else "auto_btn_off")
+        )
+        self.btn_settings.setToolTip(tr(lang, "tip_settings"))
+        self.btn_close.setToolTip(tr(lang, "tip_close"))
+        self.splitter_bar.setToolTip(tr(lang, "tip_splitter"))
+        self.btn_prev.setToolTip(tr(lang, "tip_prev_history"))
+        self.btn_next.setToolTip(tr(lang, "tip_next_history"))
+        self.btn_followup.setText(tr(lang, "btn_followup"))
+        self.btn_followup.setToolTip(tr(lang, "tip_followup"))
+        self.btn_copy.setText(tr(lang, "btn_copy"))
+        self.btn_copy.setToolTip(tr(lang, "tip_copy"))
+        self._followup_popup.retranslate_ui(self._cfg.language)
+        self._refresh_hotkeys_and_tooltips()
+        if not self._ai.is_busy():
+            self._sync_status_to_mode()
+            if self._ai.current_entry() is None:
+                self._show_welcome_or_key_hint()
 
     def _refresh_hotkeys_and_tooltips(self) -> None:
+        lang = self._cfg.effective_language()
         self._hotkeys.register_shortcuts(
             self._cfg.hotkey_solve,
             self._cfg.hotkey_toggle_auto,
             self._cfg.hotkey_toggle_collapse,
         )
         self.btn_refresh.setToolTip(
-            self._hotkeys.format_tooltip("Analizuj teraz", self._cfg.hotkey_solve)
+            self._hotkeys.format_tooltip(tr(lang, "tip_analyze"), self._cfg.hotkey_solve)
         )
         self.btn_auto.setToolTip(
-            self._hotkeys.format_tooltip("Przełącz auto-detekcję", self._cfg.hotkey_toggle_auto)
+            self._hotkeys.format_tooltip(tr(lang, "tip_toggle_auto"), self._cfg.hotkey_toggle_auto)
         )
         self.btn_collapse.setToolTip(
-            self._hotkeys.format_tooltip("Zwiń / Rozwiń ramkę", self._cfg.hotkey_toggle_collapse)
+            self._hotkeys.format_tooltip(tr(lang, "tip_collapse"), self._cfg.hotkey_toggle_collapse)
         )
 
     # --- Zdarzenia cyklu życia okna ---
@@ -808,7 +825,7 @@ class ScreenOverlay(QWidget):
             }
             """
         )
-        for key, (label, _) in PROMPT_PRESETS.items():
+        for key, (label, _) in get_prompt_presets(self._cfg.effective_language()).items():
             act = QAction(label, menu)
             act.setCheckable(True)
             act.setChecked(key == self._cfg.prompt_preset)
@@ -822,12 +839,17 @@ class ScreenOverlay(QWidget):
         if preset_key not in PROMPT_PRESETS:
             return
         self._cfg.prompt_preset = preset_key
-        self.btn_preset.setText(f"Tryb: {self._cfg.preset_label()} ▾")
+        self.btn_preset.setText(
+            tr(self._cfg.effective_language(), "mode_btn", label=self._cfg.preset_label())
+        )
         self._cfg_mgr.save(self._cfg)
 
     def toggle_auto_detect(self) -> None:
         self._cfg.auto_detect = not self._cfg.auto_detect
-        self.btn_auto.setText("Auto: ON" if self._cfg.auto_detect else "Auto: OFF")
+        lang = self._cfg.effective_language()
+        self.btn_auto.setText(
+            tr(lang, "auto_btn_on" if self._cfg.auto_detect else "auto_btn_off")
+        )
         if self._cfg.auto_detect:
             self._detector.reset_state()
         else:
@@ -867,8 +889,14 @@ class ScreenOverlay(QWidget):
         cb = QApplication.clipboard()
         if cb is not None and text.strip():
             cb.setText(text.strip())
-            self.btn_copy.setText("✓ Skopiowano")
-            QTimer.singleShot(1400, lambda: self.btn_copy.setText("⎘ Kopiuj"))
+            lang = self._cfg.effective_language()
+            self.btn_copy.setText(tr(lang, "btn_copied"))
+            QTimer.singleShot(
+                1400,
+                lambda: self.btn_copy.setText(
+                    tr(self._cfg.effective_language(), "btn_copy")
+                ),
+            )
 
     def _open_followup_popup(self) -> None:
         if self._ai.current_entry() is None:
@@ -958,32 +986,41 @@ class ScreenOverlay(QWidget):
             self, stealth_mode=self._cfg.stealth_mode
         )
 
-        self.btn_preset.setText(f"Tryb: {self._cfg.preset_label()} ▾")
-        self.btn_auto.setText("Auto: ON" if self._cfg.auto_detect else "Auto: OFF")
-
         self._detector.settings = self._make_detector_settings()
         self._poll_timer.setInterval(self._cfg.poll_interval_ms)
         self._ai.set_max_history(self._cfg.max_history)
-        self._refresh_hotkeys_and_tooltips()
+        self.retranslate_ui()
 
         if self._on_config_changed is not None:
             self._on_config_changed(self._cfg)
 
-        if not self._ai.is_busy():
-            self._sync_status_to_mode()
-
     def build_diagnostics_summary(self) -> str:
-        cap_warn = self._capture.status_warning() or "brak ostrzeżeń"
+        lang = self._cfg.effective_language()
+        cap_warn = self._capture.status_warning() or tr(lang, "diag_no_warnings")
         log_path = get_log_file_path()
-        ocr_status = "RapidOCR dostępny" if is_rapidocr_available() else "brak RapidOCR (tylko Vision)"
+        ocr_status = tr(lang, "diag_ocr_ok" if is_rapidocr_available() else "diag_ocr_missing")
         lines = [
-            f"Platforma: {self._platform_info.summary()}",
-            f"Backend przechwytywania: {self._capture.name} ({cap_warn})",
-            f"Flagi natywne okna: {self._native_flags_summary}",
-            f"Skróty klawiszowe: {self._hotkeys.backend_name}",
-            f"Aktywny model AI: {self._cfg.active_provider_label()} / {self._cfg.active_model()}",
-            f"Routing / OCR: {self._cfg.vision_routing_label()} ({ocr_status})",
-            f"Plik logów: {log_path if log_path else 'tylko bufor w pamięci'}",
+            tr(lang, "diag_line_platform", val=self._platform_info.summary()),
+            tr(lang, "diag_line_backend", name=self._capture.name, warn=cap_warn),
+            tr(lang, "diag_line_flags", val=self._native_flags_summary),
+            tr(lang, "diag_line_hotkeys", val=self._hotkeys.backend_name),
+            tr(
+                lang,
+                "diag_line_model",
+                provider=self._cfg.active_provider_label(),
+                model=self._cfg.active_model(),
+            ),
+            tr(
+                lang,
+                "diag_line_routing",
+                routing=self._cfg.vision_routing_label(),
+                ocr=ocr_status,
+            ),
+            tr(
+                lang,
+                "diag_line_log",
+                path=str(log_path) if log_path else tr(lang, "diag_memory_only"),
+            ),
         ]
         return "\n".join(lines)
 
@@ -996,10 +1033,11 @@ class ScreenOverlay(QWidget):
             self.update()
 
     def _sync_status_to_mode(self) -> None:
+        lang = self._cfg.effective_language()
         if self._cfg.auto_detect:
-            self._set_status("● Auto: aktywne", "idle")
+            self._set_status(tr(lang, "status_auto_active"), "idle")
         else:
-            self._set_status("⏸ Auto: wstrzymane", "paused")
+            self._set_status(tr(lang, "status_auto_paused"), "paused")
 
     def _poll_screen(self) -> None:
         if (
@@ -1017,7 +1055,7 @@ class ScreenOverlay(QWidget):
             if warn != self._last_capture_warning:
                 self._last_capture_warning = warn
                 if warn and warn != PORTAL_PENDING_WARNING and not self._ai.is_busy():
-                    self._set_status("⚠ Błąd przechwytywania", "error")
+                    self._set_status(tr(self._cfg.effective_language(), "status_capture_error"), "error")
                     if self._ai.current_entry() is None:
                         self._show_welcome_or_key_hint()
             return
@@ -1037,7 +1075,7 @@ class ScreenOverlay(QWidget):
             # aby nie nadpisała nowego stanu wykrywania.
             if self._ai.is_busy():
                 self._ai.cancel_active()
-            self._set_status("● Wykryto zmianę...", "detecting")
+            self._set_status(tr(self._cfg.effective_language(), "status_detecting"), "detecting")
         elif decision == PollDecision.STABILIZED_NO_OP:
             if not self._ai.is_busy():
                 self._sync_status_to_mode()
@@ -1053,10 +1091,11 @@ class ScreenOverlay(QWidget):
         inner = self.get_inner_capture_rect()
         img = self._capture.grab_region(self, inner)
         if img is None:
+            lang = self._cfg.effective_language()
             warn = self._capture.status_warning()
-            self._set_status("⚠ Błąd przechwytywania", "error")
+            self._set_status(tr(lang, "status_capture_error"), "error")
             if warn:
-                self.set_answer_markdown(f"**Błąd przechwytywania:** {warn}")
+                self.set_answer_markdown(tr(lang, "err_capture_prefix", warn=warn))
             return
 
         fp = self._detector.compute_fingerprint(img)
@@ -1066,7 +1105,9 @@ class ScreenOverlay(QWidget):
     def _on_ai_started(self, req_id: int, is_followup: bool) -> None:
         if req_id != self._ai.current_request_id:
             return
-        label = "● Doprecyzowuję..." if is_followup else "● Analizuję..."
+        self._is_followup_active = is_followup
+        lang = self._cfg.effective_language()
+        label = tr(lang, "status_followup" if is_followup else "status_analyzing")
         self._set_status(label, "analyzing")
         self.meta_label.setText(
             f"[{self._cfg.active_model()} · {self._cfg.preset_label()}]"
@@ -1075,9 +1116,10 @@ class ScreenOverlay(QWidget):
     def _on_ai_mode_resolved(self, req_id: int, input_mode: str) -> None:
         if req_id != self._ai.current_request_id:
             return
+        lang = self._cfg.effective_language()
         mode_tag = "OCR" if input_mode == "ocr-text" else "Vision"
-        if not self.status_label.text().startswith("● Doprecyzowuję"):
-            self._set_status(f"● Analizuję ({mode_tag})...", "analyzing")
+        if not self._is_followup_active:
+            self._set_status(tr(lang, "status_analyzing_mode", mode=mode_tag), "analyzing")
         self.meta_label.setText(
             f"[{self._cfg.active_model()} · {self._cfg.preset_label()} · {mode_tag}]"
         )
@@ -1090,7 +1132,10 @@ class ScreenOverlay(QWidget):
     def _on_ai_retry_scheduled(self, req_id: int, attempt: int, remaining_s: int) -> None:
         if req_id != self._ai.current_request_id:
             return
-        self._set_status(f"⏳ Ponowienie ({attempt}) za {remaining_s}s...", "detecting")
+        lang = self._cfg.effective_language()
+        self._set_status(
+            tr(lang, "status_retry", attempt=attempt, seconds=remaining_s), "detecting"
+        )
 
     def _on_ai_succeeded(self, req_id: int, entry_obj: object) -> None:
         if req_id != self._ai.current_request_id:
@@ -1098,6 +1143,7 @@ class ScreenOverlay(QWidget):
         if not isinstance(entry_obj, HistoryEntry):
             return
 
+        self._is_followup_active = False
         is_followup = len(entry_obj.turns) > 1
         if entry_obj.fingerprint is not None:
             self._detector.mark_solved(entry_obj.fingerprint)
@@ -1110,5 +1156,10 @@ class ScreenOverlay(QWidget):
     def _on_ai_failed(self, req_id: int, message: str, is_config_error: bool) -> None:
         if req_id != self._ai.current_request_id:
             return
-        self._set_status("⚠ Błąd konfiguracji" if is_config_error else "⚠ Błąd API", "error")
-        self.set_answer_markdown(f"**Błąd:** {message}")
+        self._is_followup_active = False
+        lang = self._cfg.effective_language()
+        self._set_status(
+            tr(lang, "status_config_error" if is_config_error else "status_api_error"),
+            "error",
+        )
+        self.set_answer_markdown(tr(lang, "err_prefix", message=message))

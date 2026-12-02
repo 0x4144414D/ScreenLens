@@ -6,8 +6,11 @@ from dataclasses import dataclass
 from enum import Enum
 import importlib.util
 import logging
+import os
+from pathlib import Path
+import sys
 import threading
-from typing import Any, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 from PIL import Image
@@ -44,6 +47,34 @@ def is_rapidocr_available() -> bool:
         importlib.util.find_spec("rapidocr") is not None
         or importlib.util.find_spec("rapidocr_onnxruntime") is not None
     )
+
+
+def _user_ocr_cache_dir() -> Path:
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+        return base / "ScreenLens" / "rapidocr_models"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Caches" / "ScreenLens" / "rapidocr_models"
+    xdg_cache = os.environ.get("XDG_CACHE_HOME", "").strip()
+    cache_base = Path(xdg_cache) if xdg_cache else (Path.home() / ".cache")
+    return cache_base / "screenlens" / "rapidocr_models"
+
+
+def _resolve_model_root_dir() -> Optional[Path]:
+    """Chroni zamrożone paczki (read-only) przed próbą zapisu wag do Program Files / /opt."""
+    try:
+        import rapidocr  # type: ignore
+
+        pkg_models = Path(rapidocr.__file__).resolve().parent / "models"
+        if pkg_models.is_dir() and any(pkg_models.glob("*.onnx")):
+            return None
+        if getattr(sys, "frozen", False) or not os.access(pkg_models.parent, os.W_OK):
+            cache_dir = _user_ocr_cache_dir()
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            return cache_dir
+    except Exception:
+        pass
+    return None
 
 
 def _order_ocr_lines(lines: Sequence[OcrLine]) -> str:
@@ -182,23 +213,34 @@ class LocalOcrEngine:
         try:
             from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR  # type: ignore
 
+            model_root = _resolve_model_root_dir()
+            base_params: Dict[str, Any] = (
+                {"Global.model_root_dir": str(model_root)} if model_root is not None else {}
+            )
+
             # 1. PP-OCRv6 z dedykowanym językiem polskim (świetne ą, ć, ę, ł, ń, ó, ś, ź, ż + EN)
-            candidates.append(("rapidocr (pl)", lambda: RapidOCR(params={"Rec.lang_type": "pl"})))
+            pl_params = {**base_params, "Rec.lang_type": "pl"}
+            candidates.append(("rapidocr (pl)", lambda p=pl_params: RapidOCR(params=p)))
             # 2. Fallback dla starszych wersji rapidocr (PP-OCRv5 mobile latin)
+            latin_params = {
+                **base_params,
+                "Rec.lang_type": LangRec.LATIN,
+                "Rec.ocr_version": OCRVersion.PPOCRV5,
+                "Rec.model_type": ModelType.MOBILE,
+            }
             candidates.append(
                 (
                     "rapidocr (latin v5)",
-                    lambda: RapidOCR(
-                        params={
-                            "Rec.lang_type": LangRec.LATIN,
-                            "Rec.ocr_version": OCRVersion.PPOCRV5,
-                            "Rec.model_type": ModelType.MOBILE,
-                        }
-                    ),
+                    lambda p=latin_params: RapidOCR(params=p),
                 )
             )
             # 3. Domyślna konfiguracja rapidocr
-            candidates.append(("rapidocr (default)", lambda: RapidOCR()))
+            candidates.append(
+                (
+                    "rapidocr (default)",
+                    (lambda p=base_params: RapidOCR(params=p)) if base_params else (lambda: RapidOCR()),
+                )
+            )
             return candidates
         except ImportError:
             pass

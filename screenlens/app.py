@@ -14,8 +14,10 @@ from PyQt6.QtGui import QAction, QColor, QIcon, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from screenlens.ai.controller import AIController
+from screenlens.ai.local_ocr import LocalOcrEngine, is_rapidocr_available
 from screenlens.capture import create_capture_backend
 from screenlens.config import AppConfig, ConfigManager
+from screenlens.i18n import tr
 from screenlens.logging_utils import get_log_file_path, setup_logging
 from screenlens.platform.environment import detect_platform_info, prepare_qt_environment
 from screenlens.ui.overlay import ScreenOverlay
@@ -77,32 +79,31 @@ class TrayController:
             return
 
         tray = QSystemTrayIcon(app_icon, overlay)
-        tray.setToolTip("ScreenLens — inteligentna ramka wizyjna AI")
 
         menu = QMenu()
-        act_toggle_vis = QAction("Pokaż / Ukryj ramkę", menu)
-        act_toggle_vis.triggered.connect(self._toggle_visibility)
-        menu.addAction(act_toggle_vis)
+        self._act_toggle_vis = QAction("", menu)
+        self._act_toggle_vis.triggered.connect(self._toggle_visibility)
+        menu.addAction(self._act_toggle_vis)
 
-        act_solve = QAction("Analizuj teraz", menu)
-        act_solve.triggered.connect(self._solve_from_tray)
-        menu.addAction(act_solve)
+        self._act_solve = QAction("", menu)
+        self._act_solve.triggered.connect(self._solve_from_tray)
+        menu.addAction(self._act_solve)
 
-        act_auto = QAction("Przełącz Auto ON/OFF", menu)
-        act_auto.triggered.connect(overlay.toggle_auto_detect)
-        menu.addAction(act_auto)
-
-        menu.addSeparator()
-
-        act_settings = QAction("Ustawienia i Diagnostyka...", menu)
-        act_settings.triggered.connect(overlay.open_settings_dialog)
-        menu.addAction(act_settings)
+        self._act_auto = QAction("", menu)
+        self._act_auto.triggered.connect(overlay.toggle_auto_detect)
+        menu.addAction(self._act_auto)
 
         menu.addSeparator()
 
-        act_quit = QAction("Zakończ ScreenLens", menu)
-        act_quit.triggered.connect(overlay.request_quit)
-        menu.addAction(act_quit)
+        self._act_settings = QAction("", menu)
+        self._act_settings.triggered.connect(overlay.open_settings_dialog)
+        menu.addAction(self._act_settings)
+
+        menu.addSeparator()
+
+        self._act_quit = QAction("", menu)
+        self._act_quit.triggered.connect(overlay.request_quit)
+        menu.addAction(self._act_quit)
 
         tray.setContextMenu(menu)
         tray.activated.connect(self._on_activated)
@@ -115,6 +116,13 @@ class TrayController:
     def apply_config(self, cfg: AppConfig) -> None:
         if self._tray is None:
             return
+        lang = cfg.effective_language()
+        self._tray.setToolTip(tr(lang, "tray_tooltip"))
+        self._act_toggle_vis.setText(tr(lang, "tray_show_hide"))
+        self._act_solve.setText(tr(lang, "tray_analyze"))
+        self._act_auto.setText(tr(lang, "tray_toggle_auto"))
+        self._act_settings.setText(tr(lang, "tray_settings"))
+        self._act_quit.setText(tr(lang, "tray_quit"))
         self._tray.setVisible(bool(cfg.enable_tray))
 
     def _toggle_visibility(self) -> None:
@@ -137,33 +145,68 @@ class TrayController:
 def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="screenlens",
-        description="ScreenLens — wieloplatformowa inteligentna ramka wizyjna AI",
+        description="ScreenLens — cross-platform AI vision overlay frame",
     )
     parser.add_argument(
         "--debug",
         action="store_true",
-        help="Włącza szczegółowe logowanie diagnostyczne (DEBUG).",
+        help="Enable verbose diagnostic logging (DEBUG).",
     )
     parser.add_argument(
         "--provider",
         choices=["gemini", "openai", "anthropic"],
-        help="Nadpisuje wybranego dostawcę AI dla bieżącej sesji.",
+        help="Override active AI provider for the current session.",
     )
     parser.add_argument(
         "--model",
-        help="Nadpisuje nazwę modelu dla aktywnego dostawcy w bieżącej sesji.",
+        help="Override model name for the active provider.",
+    )
+    parser.add_argument(
+        "--lang",
+        choices=["auto", "en", "pl"],
+        help="Override UI language (auto, en, pl).",
     )
     parser.add_argument(
         "--no-tray",
         action="store_true",
-        help="Wyłącza ikonę w zasobniku systemowym.",
+        help="Disable the system tray icon.",
+    )
+    parser.add_argument(
+        "--smoke-test",
+        action="store_true",
+        help="Run a headless startup and bundled-OCR verification check, then exit.",
     )
     return parser.parse_known_args(argv)[0]
+
+
+def _run_smoke_test(argv: Optional[List[str]] = None) -> int:
+    """Weryfikuje uruchomienie Qt GUI oraz lokalnego OCR w paczce wykonywalnej."""
+    import os
+    from PIL import Image, ImageDraw
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    qt_argv = [sys.argv[0]] + (argv if argv is not None else sys.argv[1:])
+    app = QApplication.instance() or QApplication(qt_argv)
+    app.setApplicationName("ScreenLens")
+    app.setOrganizationName("ScreenLens")
+
+    if is_rapidocr_available():
+        img = Image.new("RGB", (320, 80), "white")
+        draw = ImageDraw.Draw(img)
+        draw.text((20, 24), "ScreenLens OCR OK", fill="black")
+        engine = LocalOcrEngine()
+        engine.recognize(img)
+
+    app.quit()
+    return 0
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     args = parse_args(argv)
     setup_logging(debug=args.debug)
+
+    if args.smoke_test:
+        return _run_smoke_test(argv)
 
     forced_xcb = prepare_qt_environment()
     if forced_xcb:
@@ -188,6 +231,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     cfg_mgr = ConfigManager()
     initial_cfg = cfg_mgr.load()
 
+    if args.lang:
+        initial_cfg.language = args.lang
     if args.provider:
         initial_cfg.provider = args.provider
     if args.model:

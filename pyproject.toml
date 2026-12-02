@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "screenlens"
-version = "0.2.0"
+version = "0.2.2"
 description = "Cross-platform on-screen AI vision overlay frame with real-time change detection and streaming answers"
 readme = "README.md"
 license = { file = "LICENSE" }

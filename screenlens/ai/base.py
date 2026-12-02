@@ -4,8 +4,21 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+import ssl
 import threading
 from typing import Any, Iterator, List, Optional
+
+from screenlens.i18n import tr
+
+
+def get_ssl_context() -> Optional[ssl.SSLContext]:
+    """Zwraca kontekst SSL z bazą certyfikatów `certifi` (niezawodny w paczkach PyInstaller)."""
+    try:
+        import certifi
+
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return None
 
 
 class AIError(Exception):
@@ -67,6 +80,7 @@ class VisionRequest:
     turns: List[ConversationTurn] = field(default_factory=list)
     timeout_seconds: float = 30.0
     stream: bool = True
+    language: str = "pl"
 
     @property
     def has_image(self) -> bool:
@@ -76,7 +90,8 @@ class VisionRequest:
         text = (self.extracted_text or "").strip()
         if not text:
             return self.initial_prompt
-        return f"{self.initial_prompt}\n\n---\nRozpoznany tekst z ekranu:\n{text}"
+        prefix = tr(self.language, "ai_text_prompt_prefix")
+        return f"{self.initial_prompt}\n\n---\n{prefix}\n{text}"
 
 
 @dataclass

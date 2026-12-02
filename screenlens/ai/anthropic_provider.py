@@ -11,14 +11,17 @@ from typing import Any, Dict, Iterator, List
 import urllib.error
 import urllib.request
 
+from screenlens import __version__
 from screenlens.ai.base import (
     AIConfigError,
     AIError,
     AIProvider,
     AITransientError,
     VisionRequest,
+    get_ssl_context,
 )
 from screenlens.ai.openai_provider import map_http_error
+from screenlens.i18n import tr
 
 logger = logging.getLogger("screenlens.ai.anthropic")
 
@@ -97,9 +100,7 @@ class AnthropicProvider(AIProvider):
     ) -> Iterator[str]:
         api_key = request.api_key.strip()
         if not api_key:
-            raise AIConfigError(
-                "Brak klucza ANTHROPIC_API_KEY. Uzupełnij klucz w ⚙ Ustawienia lub pliku .env."
-            )
+            raise AIConfigError(tr(request.language, "ai_missing_anthropic_key"))
 
         body = {
             "model": request.model,
@@ -112,7 +113,7 @@ class AnthropicProvider(AIProvider):
             "Accept": "text/event-stream" if request.stream else "application/json",
             "x-api-key": api_key,
             "anthropic-version": self.ANTHROPIC_VERSION,
-            "User-Agent": "ScreenLens/0.2",
+            "User-Agent": f"ScreenLens/{__version__}",
         }
 
         req = urllib.request.Request(
@@ -123,7 +124,9 @@ class AnthropicProvider(AIProvider):
         )
 
         try:
-            with urllib.request.urlopen(req, timeout=request.timeout_seconds) as resp:
+            with urllib.request.urlopen(
+                req, timeout=request.timeout_seconds, context=get_ssl_context()
+            ) as resp:
                 if request.stream:
                     yield from self.parse_sse_lines(resp, cancel_event)
                 else:
@@ -138,9 +141,9 @@ class AnthropicProvider(AIProvider):
             raise
         except urllib.error.HTTPError as exc:
             logger.warning("HTTPError Anthropic: %s", exc)
-            raise map_http_error("Anthropic API", exc) from exc
+            raise map_http_error("Anthropic API", exc, language=request.language) from exc
         except (urllib.error.URLError, TimeoutError, socket.timeout, ConnectionError, OSError) as exc:
             logger.warning("Błąd sieciowy Anthropic: %s", exc)
             raise AITransientError(
-                "Błąd sieci lub przekroczony czas oczekiwania na odpowiedź Anthropic API."
+                tr(request.language, "ai_network_error", provider="Anthropic API")
             ) from exc

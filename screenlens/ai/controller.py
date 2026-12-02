@@ -26,6 +26,7 @@ from screenlens.ai.local_ocr import ContentRouteDecision, LocalOcrEngine
 from screenlens.ai.openai_provider import OpenAICompatibleProvider
 from screenlens.capture.base import encode_image_to_png_bytes
 from screenlens.config import AppConfig
+from screenlens.i18n import tr
 
 logger = logging.getLogger("screenlens.ai.controller")
 
@@ -275,7 +276,7 @@ class AIController(QObject):
                 entry.turns.append(
                     ConversationTurn(
                         role="assistant",
-                        text="Brak czytelnego tekstu w ramce (tryb Tylko tekst — nie wysłano zapytania do API).",
+                        text=tr(cfg.effective_language(), "ai_no_text_in_frame"),
                     )
                 )
                 with self._lock:
@@ -317,9 +318,12 @@ class AIController(QObject):
         cancel_ev: threading.Event,
         image: Optional[Image.Image] = None,
     ) -> None:
+        lang = cfg.effective_language()
         provider = self._providers.get(cfg.provider)
         if provider is None:
-            self._finish_error(req_id, cancel_ev, f"Nieznany dostawca AI: {cfg.provider}", True)
+            self._finish_error(
+                req_id, cancel_ev, tr(lang, "ai_unknown_provider", provider=cfg.provider), True
+            )
             return
 
         if not self._resolve_input_route(req_id, entry, cfg, image, cancel_ev):
@@ -335,6 +339,7 @@ class AIController(QObject):
             turns=list(entry.turns),
             timeout_seconds=cfg.request_timeout_seconds,
             stream=cfg.streaming_enabled,
+            language=lang,
         )
 
         max_attempts = 1 + max(0, cfg.max_retries)
@@ -358,7 +363,7 @@ class AIController(QObject):
                 if not self._is_still_current(req_id, cancel_ev):
                     return
 
-                answer = "".join(chunks).strip() or "Brak odpowiedzi."
+                answer = "".join(chunks).strip() or tr(lang, "ai_no_answer")
                 entry.turns.append(ConversationTurn(role="assistant", text=answer))
 
                 with self._lock:
@@ -395,7 +400,9 @@ class AIController(QObject):
             except Exception as exc:
                 logger.exception("Nieoczekiwany wyjątek w wątku AI: %s", exc)
                 short = str(exc).splitlines()[0][:140] if str(exc) else type(exc).__name__
-                self._finish_error(req_id, cancel_ev, f"Błąd wewnętrzny AI: {short}", False)
+                self._finish_error(
+                    req_id, cancel_ev, tr(lang, "ai_internal_error", detail=short), False
+                )
                 return
 
     def _finish_error(

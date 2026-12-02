@@ -10,66 +10,25 @@ from typing import Any, Dict, Optional, Tuple
 
 from PyQt6.QtCore import QSettings
 
+from screenlens.i18n import (
+    DEFAULT_CUSTOM_PROMPTS,
+    PROMPT_PRESETS_I18N,
+    PROVIDERS_I18N,
+    SUPPORTED_LANGUAGES,
+    VISION_ROUTING_MODES_I18N,
+    get_prompt_presets,
+    get_providers,
+    get_vision_routing_modes,
+    resolve_language,
+)
+
 logger = logging.getLogger("screenlens.config")
 
-PROVIDERS: Tuple[Tuple[str, str], ...] = (
-    ("gemini", "Google Gemini"),
-    ("openai", "OpenAI / Kompatybilne API"),
-    ("anthropic", "Anthropic Claude"),
-)
+PROVIDERS: Tuple[Tuple[str, str], ...] = PROVIDERS_I18N["pl"]
 
-VISION_ROUTING_MODES: Tuple[Tuple[str, str], ...] = (
-    ("hybrid", "Hybrydowy (lokalny OCR dla tekstu, Vision dla obrazów)"),
-    ("text_only", "Tylko tekst (lokalny RapidOCR — min. tokenów)"),
-    ("always_vision", "Zawsze obraz (pełny Vision AI)"),
-)
+VISION_ROUTING_MODES: Tuple[Tuple[str, str], ...] = VISION_ROUTING_MODES_I18N["pl"]
 
-PROMPT_PRESETS: Dict[str, Tuple[str, str]] = {
-    "concise": (
-        "Zwięzła odpowiedź",
-        (
-            "Przeczytaj pytanie lub zadanie widoczne na obrazie i podaj wyłącznie "
-            "konkretną, zwięzłą odpowiedź bez zbędnych wstępów. "
-            "Jeśli na obrazie nie ma żadnego pytania ani zadania, odpowiedz krótko: "
-            "'Brak pytania w ramce.'"
-        ),
-    ),
-    "step_by_step": (
-        "Krok po kroku",
-        (
-            "Przeanalizuj pytanie lub zadanie widoczne na obrazie i wyjaśnij rozwiązanie "
-            "krok po kroku w czytelnych punktach (Markdown). Na końcu wyraźnie wskaż "
-            "ostateczną odpowiedź. Jeśli brak zadania, napisz: 'Brak pytania w ramce.'"
-        ),
-    ),
-    "translate": (
-        "Przetłumacz (PL ↔ EN)",
-        (
-            "Przetłumacz tekst widoczny na obrazie: jeśli jest w języku obcym, przetłumacz "
-            "go naturalnie na język polski; jeśli jest po polsku, przetłumacz go na angielski. "
-            "Zachowaj strukturę i formatowanie."
-        ),
-    ),
-    "ocr": (
-        "OCR (przepisz tekst)",
-        (
-            "Przepisz wiernie cały tekst, kod oraz wzory matematyczne widoczne na obrazie "
-            "w formacie Markdown, bez dodawania własnych komentarzy."
-        ),
-    ),
-    "code": (
-        "Kod / Debugowanie",
-        (
-            "Przeanalizuj kod, komunikat błędu lub zadanie programistyczne widoczne na obrazie. "
-            "Wskaż przyczynę problemu lub podaj poprawne rozwiązanie w bloku kodu wraz "
-            "z krótkim wyjaśnieniem."
-        ),
-    ),
-    "custom": (
-        "Własny prompt",
-        "",
-    ),
-}
+PROMPT_PRESETS: Dict[str, Tuple[str, str]] = PROMPT_PRESETS_I18N["pl"]
 
 
 def parse_dotenv(path: Path) -> Dict[str, str]:
@@ -132,9 +91,12 @@ class AppConfig:
     ocr_min_confidence: float = 0.65
     ocr_non_text_area_threshold: float = 0.035
 
+    # Język interfejsu ('auto' | 'en' | 'pl')
+    language: str = "auto"
+
     # Tryby promptów
     prompt_preset: str = "concise"
-    custom_prompt: str = "Opisz zwięźle zawartość ramki i odpowiedz na widoczne pytanie."
+    custom_prompt: str = ""
 
     # Przechwytywanie i detekcja zmian
     auto_detect: bool = True
@@ -170,6 +132,12 @@ class AppConfig:
 
     def clamp(self) -> None:
         """Pilnuje bezpiecznych zakresów parametrów liczbowych i wyborów."""
+        lang_norm = (self.language or "").strip().lower()
+        if lang_norm not in ("auto", *SUPPORTED_LANGUAGES):
+            self.language = "auto"
+        else:
+            self.language = lang_norm
+
         valid_providers = {p[0] for p in PROVIDERS}
         if self.provider not in valid_providers:
             self.provider = "gemini"
@@ -219,26 +187,40 @@ class AppConfig:
             return self.anthropic_model.strip() or "claude-3-7-sonnet-latest"
         return ""
 
+    def effective_language(self) -> str:
+        return resolve_language(self.language)
+
     def active_provider_label(self) -> str:
-        for key, label in PROVIDERS:
+        for key, label in get_providers(self.effective_language()):
             if key == self.provider:
                 return label
         return self.provider
 
+    def effective_custom_prompt(self) -> str:
+        cleaned = self.custom_prompt.strip()
+        if cleaned:
+            return cleaned
+        return DEFAULT_CUSTOM_PROMPTS.get(
+            self.effective_language(), DEFAULT_CUSTOM_PROMPTS["en"]
+        )
+
     def effective_prompt(self) -> str:
+        lang = self.effective_language()
+        presets = get_prompt_presets(lang)
         if self.prompt_preset == "custom":
-            return self.custom_prompt.strip() or PROMPT_PRESETS["concise"][1]
-        preset = PROMPT_PRESETS.get(self.prompt_preset)
+            return self.custom_prompt.strip() or presets["concise"][1]
+        preset = presets.get(self.prompt_preset)
         if preset and preset[1]:
             return preset[1]
-        return PROMPT_PRESETS["concise"][1]
+        return presets["concise"][1]
 
     def preset_label(self) -> str:
-        preset = PROMPT_PRESETS.get(self.prompt_preset)
-        return preset[0] if preset else "Zwięzła odpowiedź"
+        presets = get_prompt_presets(self.effective_language())
+        preset = presets.get(self.prompt_preset)
+        return preset[0] if preset else presets["concise"][0]
 
     def vision_routing_label(self) -> str:
-        for key, label in VISION_ROUTING_MODES:
+        for key, label in get_vision_routing_modes(self.effective_language()):
             if key == self.vision_routing_mode:
                 return label
         return self.vision_routing_mode

@@ -1,6 +1,6 @@
 ; Inno Setup installer script for ScreenLens (Windows x64)
 #ifndef MyAppVersion
-  #define MyAppVersion "0.2.0"
+  #define MyAppVersion "0.2.2"
 #endif
 
 [Setup]
@@ -14,6 +14,8 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\..\release-out
 OutputBaseFilename=ScreenLens-Setup-x64
+SetupIconFile=screenlens.ico
+UninstallDisplayIcon={app}\ScreenLens.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -21,8 +23,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 
 [Languages]
-Name: "polish"; MessagesFile: "compiler:Languages\Polish.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "polish"; MessagesFile: "compiler:Languages\Polish.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
