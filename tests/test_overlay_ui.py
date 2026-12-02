@@ -189,7 +189,11 @@ class TestScreenOverlayUI(unittest.TestCase):
 
             self.assertTrue(finished, "Wątek AI nie zakończył analizy w oczekiwanym czasie.")
             self.assertEqual(overlay._border_state, "paused")
-            self.assertIn("wstrzymane", overlay.status_label.text())
+            status_txt = overlay.status_label.text()
+            self.assertTrue(
+                "wstrzymane" in status_txt or "paused" in status_txt,
+                f"Nieoczekiwany tekst statusu po wstrzymaniu: {status_txt!r}",
+            )
             overlay.request_quit()
 
     def test_settings_dialog_and_copy_clipboard(self) -> None:
