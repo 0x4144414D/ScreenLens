@@ -174,7 +174,7 @@ jobs:
           dpkg-deb --build "$PKG" release-out/ScreenLens-Linux-x64.deb
 
       - name: Upload binary archives & installers
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact_name }}
           path: release-out/*
@@ -197,7 +197,7 @@ jobs:
           python -m build
 
       - name: Upload Python distributions
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: python-dist
           path: dist/*
